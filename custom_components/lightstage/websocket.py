@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .compiler import Paint
 from .const import DOMAIN, SIGNAL_CHANGED
 from .drawing import paint_fill
+from .layout import LayoutError
 from .operations import BY_NAME, LightstageError, _scene, async_run, compile_for
 
 
@@ -29,6 +30,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_preview)
     websocket_api.async_register_command(hass, ws_scene_text)
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_set_plan)
 
 
 def _words(paint: Paint) -> str:
@@ -82,6 +84,7 @@ def ws_home(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
                 for scene_id, scene in sorted(rt.home.scenes.items())
             ],
             "palette": rt.home.palette,
+            "plans": rt.home.plans,
             "status": rt.player.status(),
         },
     )
@@ -177,7 +180,7 @@ def ws_scene_text(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
 @websocket_api.require_admin
 @callback
 def ws_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
-    """Say when the layout, the scenes, the palette or the player changes."""
+    """Say when the layout, scenes, palette, plan images or player change."""
 
     @callback
     def forward(what: str) -> None:
@@ -189,3 +192,31 @@ def ws_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         hass, SIGNAL_CHANGED, forward
     )
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "lightstage/set_plan",
+        vol.Required("floor"): vol.Match(r"^[a-z0-9_]+$"),
+        vol.Optional("x"): vol.Coerce(float),
+        vol.Optional("y"): vol.Coerce(float),
+        vol.Optional("metres_per_pixel"): vol.All(
+            vol.Coerce(float), vol.Range(min=0.00001, max=10)
+        ),
+        vol.Optional("opacity"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_set_plan(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Say where a floor's plan image sits and how big a pixel of it is."""
+    rt = _runtime(hass, connection, msg)
+    if rt is None:
+        return
+    fields = {k: msg[k] for k in ("x", "y", "metres_per_pixel", "opacity") if k in msg}
+    try:
+        plan = rt.home.set_plan(msg["floor"], **fields)
+    except LayoutError as error:
+        connection.send_error(msg["id"], "refused", "; ".join(error.problems))
+        return
+    connection.send_result(msg["id"], plan)

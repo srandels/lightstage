@@ -13,8 +13,20 @@ const K = 100;
 // A bulb is drawn at about its real size, but never too small to see or tap,
 // and never so big that the bulbs of one fixture run together.
 interface Hit {
-  kind: "light" | "anchor" | "fixture";
+  kind: "light" | "anchor" | "fixture" | "vertex" | "room" | "picture";
   id: string;
+}
+
+const KINDS = ["light", "anchor", "fixture", "vertex", "room", "picture"] as const;
+
+/** A plan image, placed: its corner and size in metres. */
+export interface Picture {
+  href: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
 }
 
 const SMALLEST = 0.11;
@@ -28,6 +40,16 @@ export class PlanView extends LitElement {
   @property() selectedAnchor: string | null = null;
   /** Whether lights, anchors and fixtures can be dragged. */
   @property({ type: Boolean }) editable = false;
+  /** A picture of the floor, drawn under everything. */
+  @property({ attribute: false }) picture?: Picture;
+  /** Whether the picture can be dragged into place. */
+  @property({ type: Boolean }) movePicture = false;
+  /** The room whose corners can be dragged. */
+  @property() selectedRoom: string | null = null;
+  /** Points being tapped in: a room's corners, or a length to measure. */
+  @property({ attribute: false }) sketch: number[][] = [];
+  /** Whether every tap is a point for the sketch, and nothing is selected. */
+  @property({ type: Boolean }) pointing = false;
 
   @state() private view?: View;
 
@@ -59,7 +81,14 @@ export class PlanView extends LitElement {
   }
 
   private get bounds(): View {
-    return floorBounds(this.floor, this.spots);
+    const picture = this.picture;
+    const extra = picture
+      ? [
+          [picture.x, picture.y],
+          [picture.x + picture.w, picture.y + picture.h],
+        ]
+      : [];
+    return floorBounds(this.floor, this.spots, extra);
   }
 
   /** Show the whole floor. */
@@ -84,7 +113,13 @@ export class PlanView extends LitElement {
 
   protected override willUpdate(changed: Map<string, unknown>): void {
     // The layout came back with the move in it (or without): stop offsetting.
-    if (changed.has("spots") || changed.has("floor")) this.drag = undefined;
+    if (changed.has("spots") || changed.has("floor") || changed.has("picture")) {
+      this.drag = undefined;
+    }
+    // While points are tapped in, the view holds still.
+    if (this.pointing && !this.view && this.floor?.id === this.shownFloor) {
+      this.view = this.bounds;
+    }
     // A different floor starts from the whole floor again.
     if (this.floor?.id !== this.shownFloor) {
       this.shownFloor = this.floor?.id;
@@ -103,9 +138,7 @@ export class PlanView extends LitElement {
       this.down = null;
       for (const node of event.composedPath()) {
         if (!(node instanceof Element)) continue;
-        const kind = (["light", "anchor", "fixture"] as const).find((k) =>
-          node.hasAttribute(`data-${k}`),
-        );
+        const kind = KINDS.find((k) => node.hasAttribute(`data-${k}`));
         if (kind) {
           this.down = { kind, id: node.getAttribute(`data-${kind}`)! };
           break;
@@ -128,7 +161,7 @@ export class PlanView extends LitElement {
       this.moved += Math.abs(dx) + Math.abs(dy);
       if (this.moved <= 6) {
         // Not yet a drag: it may still be a tap.
-      } else if (this.editable && this.down) {
+      } else if (this.editable && !this.pointing && this.down && this.down.kind !== "room") {
         const drag = this.drag ?? { ...this.down, dx: 0, dy: 0 };
         this.drag = { ...drag, dx: drag.dx + dx * scale, dy: drag.dy + dy * scale };
       } else {
@@ -153,13 +186,26 @@ export class PlanView extends LitElement {
     if (this.drag) {
       if (event.type === "pointerup") {
         // The thing stays where it was dropped until the layout comes back.
-        this.dispatchEvent(new CustomEvent("item-moved", { detail: { ...this.drag } }));
+        const scale = toFloor(this.view ?? this.bounds, this.box(), 0, 0).metresPerPixel;
+        this.dispatchEvent(
+          new CustomEvent("item-moved", { detail: { ...this.drag, metresPerPixel: scale } }),
+        );
       } else {
         this.drag = undefined;
       }
       return;
     }
     if (this.moved > 6 || event.type !== "pointerup") return;
+    if (this.pointing) {
+      const view = this.view ?? this.bounds;
+      const point = toFloor(view, this.box(), event.clientX, event.clientY);
+      this.dispatchEvent(new CustomEvent("plan-tapped", { detail: point }));
+      return;
+    }
+    if (this.down?.kind === "room" && this.editable) {
+      this.dispatchEvent(new CustomEvent("room-selected", { detail: { id: this.down.id } }));
+      return;
+    }
     if (this.down?.kind === "anchor") {
       this.dispatchEvent(new CustomEvent("anchor-selected", { detail: { id: this.down.id } }));
       return;
@@ -199,7 +245,7 @@ export class PlanView extends LitElement {
     this.r = Math.min(Math.max(SMALLEST * K, 8 * this.u), BIGGEST * K);
     return html`
       <svg
-        class=${this.editable ? "editable" : ""}
+        class="${this.editable ? "editable" : ""} ${this.pointing ? "pointing" : ""}"
         style="--u:${this.u}"
         viewBox="${view.x * K} ${view.y * K} ${view.w * K} ${view.h * K}"
         preserveAspectRatio="xMidYMid meet"
@@ -211,12 +257,25 @@ export class PlanView extends LitElement {
         @pointercancel=${this.onUp}
         @wheel=${this.onWheel}
       >
+        ${this.picture
+          ? svg`<image
+              class="picture ${this.movePicture ? "movable" : ""}"
+              data-picture="plan"
+              href=${this.picture.href}
+              x=${(this.picture.x + (this.drag?.kind === "picture" ? this.drag.dx : 0)) * K}
+              y=${(this.picture.y + (this.drag?.kind === "picture" ? this.drag.dy : 0)) * K}
+              width=${this.picture.w * K}
+              height=${this.picture.h * K}
+              opacity=${this.picture.opacity}
+              preserveAspectRatio="none"
+            />`
+          : nothing}
         ${(floor?.rooms ?? []).map((room) => this.room(room))}
         ${(floor?.fixtures ?? []).map((fixture) => this.strip(fixture))}
         ${(floor?.anchors ?? []).map((anchor) => this.anchor(anchor))}
         ${this.spots.map((spot) => this.halo(spot))}
         ${this.spots.map((spot) => this.spot(spot))}
-        ${this.fixtureNames()}
+        ${this.fixtureNames()} ${this.corners()} ${this.sketched()}
       </svg>
       <div class="zoom">
         <button @click=${() => this.zoom(1.5)} aria-label="Zoom in" title="Zoom in">+</button>
@@ -269,16 +328,58 @@ export class PlanView extends LitElement {
       points=${fixture.path.map((p) => `${(p[0] + dx) * K},${(p[1] + dy) * K}`).join(" ")} />`;
   }
 
+  /** A room's outline, with a corner that is being dragged where it is held. */
+  private outline(room: NonNullable<Floor["rooms"]>[number]): number[][] {
+    const outline = room.outline ?? [];
+    const drag = this.drag;
+    if (drag?.kind !== "vertex" || room.id !== this.selectedRoom) return outline;
+    return outline.map((p, index) =>
+      String(index) === drag.id ? [p[0] + drag.dx, p[1] + drag.dy] : p,
+    );
+  }
+
   private room(room: NonNullable<Floor["rooms"]>[number]) {
-    if (!room.outline?.length) return nothing;
-    const middle = centre(room.outline);
-    const top = Math.min(...room.outline.map((p) => p[1]));
+    const outline = this.outline(room);
+    if (!outline.length) return nothing;
+    const middle = centre(outline);
+    const top = Math.min(...outline.map((p) => p[1]));
+    const name = room.name ?? room.id;
+    const wide = (name.length * 7.6 + 14) * this.u;
+    const y = top * K + 18 * this.u;
     return svg`
-      <polygon class="room"
-        points=${room.outline.map((p) => `${p[0] * K},${p[1] * K}`).join(" ")} />
-      <text class="roomname" x=${middle.x * K} y=${top * K + 18 * this.u}>
-        ${room.name ?? room.id}
-      </text>`;
+      <polygon
+        class="room ${this.picture ? "over" : ""} ${room.id === this.selectedRoom ? "selected" : ""}"
+        points=${outline.map((p) => `${p[0] * K},${p[1] * K}`).join(" ")} />
+      <g class="roomlabel" data-room=${room.id}>
+        <rect class="hit" x=${middle.x * K - wide / 2} y=${y - 14 * this.u} width=${wide}
+          height=${20 * this.u} rx=${4 * this.u} />
+        <text class="roomname" x=${middle.x * K} y=${y}>${name}</text>
+      </g>`;
+  }
+
+  /** Handles on the corners of the selected room. */
+  private corners() {
+    const room = (this.floor?.rooms ?? []).find((r) => r.id === this.selectedRoom);
+    if (!room || !this.editable) return nothing;
+    return this.outline(room).map(
+      (p, index) => svg`<g class="corner" data-vertex=${index}>
+        <circle class="hit" cx=${p[0] * K} cy=${p[1] * K} r=${16 * this.u} />
+        <rect x=${p[0] * K - 5 * this.u} y=${p[1] * K - 5 * this.u}
+          width=${10 * this.u} height=${10 * this.u} />
+      </g>`,
+    );
+  }
+
+  /** The points tapped in so far. */
+  private sketched() {
+    if (!this.sketch.length) return nothing;
+    const points = this.sketch.map((p) => `${p[0] * K},${p[1] * K}`).join(" ");
+    return svg`
+      <polyline class="sketch" points=${points} />
+      ${this.sketch.map(
+        (p, index) => svg`<circle class="sketchpoint ${index === 0 ? "first" : ""}"
+          cx=${p[0] * K} cy=${p[1] * K} r=${(index === 0 ? 7 : 4.5) * this.u} />`,
+      )}`;
   }
 
   private halo(spot: Spot) {
@@ -450,8 +551,56 @@ export class PlanView extends LitElement {
       fill: var(--primary-text-color, #111);
       pointer-events: none;
     }
+    .picture {
+      pointer-events: none;
+    }
+    .picture.movable {
+      pointer-events: all;
+      cursor: move;
+    }
+    .room.over {
+      fill-opacity: 0.25;
+    }
+    .room.selected {
+      stroke: var(--primary-color, #03a9f4);
+      stroke-opacity: 1;
+      stroke-width: 3;
+    }
+    .roomlabel .hit,
     .fixturename .hit {
       pointer-events: none;
+    }
+    .editable .roomlabel {
+      cursor: pointer;
+    }
+    .editable .roomlabel .hit {
+      pointer-events: all;
+    }
+    .corner {
+      cursor: move;
+    }
+    .corner rect:not(.hit) {
+      fill: var(--card-background-color, #fff);
+      stroke: var(--primary-color, #03a9f4);
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+    }
+    .sketch {
+      fill: none;
+      stroke: var(--primary-color, #03a9f4);
+      stroke-width: 2.5;
+      stroke-dasharray: 6 4;
+      vector-effect: non-scaling-stroke;
+    }
+    .sketchpoint {
+      fill: var(--primary-color, #03a9f4);
+      stroke: var(--card-background-color, #fff);
+      stroke-width: 1.5;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
+    }
+    .pointing {
+      cursor: crosshair;
     }
     .editable .spot,
     .editable .anchorgroup,

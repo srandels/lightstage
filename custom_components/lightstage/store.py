@@ -23,6 +23,7 @@ from .const import (
 )
 from .layout import Layout, LayoutError, empty_layout, migrate_layout, validate_layout
 from .palette import STARTER_PALETTE, colour_problem
+from .plans import DEFAULT_PLAN, delete_all
 
 _SAVE_DELAY = 1.0
 
@@ -66,6 +67,9 @@ class Home:
         self.layout_doc: dict[str, Any] = empty_layout()
         self.palette: dict[str, dict[str, Any]] = copy.deepcopy(STARTER_PALETTE)
         self.scenes: dict[str, dict[str, Any]] = {}
+        # Where each floor's plan image sits on the plan. The pictures
+        # themselves are files beside the store; see plans.py.
+        self.plans: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         """Read what was kept. A new home starts empty, with the starter palette."""
@@ -79,6 +83,8 @@ class Home:
             self.palette = data["palette"]
         if isinstance(data.get("scenes"), dict):
             self.scenes = data["scenes"]
+        if isinstance(data.get("plans"), dict):
+            self.plans = data["plans"]
 
     @property
     def is_empty(self) -> bool:
@@ -100,6 +106,7 @@ class Home:
             "layout": self.layout_doc,
             "palette": self.palette,
             "scenes": self.scenes,
+            "plans": self.plans,
         }
 
     @callback
@@ -148,6 +155,31 @@ class Home:
         async_dispatcher_send(self.hass, SIGNAL_SCENES_CHANGED)
         async_dispatcher_send(self.hass, SIGNAL_CHANGED, "scenes")
 
+    @callback
+    def set_plan(
+        self, floor: str, *, new_file: bool = False, **fields: Any
+    ) -> dict[str, Any]:
+        """Say where a floor's plan image sits, or that it has a new file."""
+        plan = {**DEFAULT_PLAN, "version": 0, **self.plans.get(floor, {})}
+        if new_file:
+            # A new picture starts where the old one was, and browsers must
+            # fetch it again.
+            plan["version"] += 1
+        plan.update(fields)
+        if "kind" not in plan:
+            raise LayoutError([f"floor `{floor}` has no plan image"])
+        self.plans[floor] = plan
+        self._save()
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "plans")
+        return plan
+
+    @callback
+    def remove_plan(self, floor: str) -> None:
+        """Forget a floor's plan image. Its file is deleted by the caller."""
+        if self.plans.pop(floor, None) is not None:
+            self._save()
+            async_dispatcher_send(self.hass, SIGNAL_CHANGED, "plans")
+
     async def async_flush(self) -> None:
         """Write now, for unloading."""
         await self._store.async_save(self._data())
@@ -155,3 +187,4 @@ class Home:
     async def async_remove(self) -> None:
         """Delete everything kept, when the integration is removed."""
         await self._store.async_remove()
+        await self.hass.async_add_executor_job(delete_all, self.hass)

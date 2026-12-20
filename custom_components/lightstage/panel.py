@@ -14,6 +14,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
 from .const import PANEL_ELEMENT, PANEL_FILE, PANEL_URL_PATH, STATIC_URL
+from .plans import PlanImageView
 
 _PANEL_PATH = Path(__file__).parent / "frontend" / PANEL_FILE
 
@@ -23,10 +24,11 @@ def _digest() -> str:
 
 
 async def async_serve_panel(hass: HomeAssistant) -> None:
-    """Serve the panel's file. Done once, when Home Assistant starts."""
+    """Serve the panel's file and plan images. Done once, at start."""
     await hass.http.async_register_static_paths(
         [StaticPathConfig(f"{STATIC_URL}/{PANEL_FILE}", str(_PANEL_PATH), False)]
     )
+    hass.http.register_view(PlanImageView())
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:

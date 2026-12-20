@@ -90,7 +90,17 @@ export interface Status {
   moving?: boolean;
 }
 
+export interface PlanMeta {
+  kind: string;
+  version: number;
+  x: number;
+  y: number;
+  metres_per_pixel: number;
+  opacity: number;
+}
+
 export interface Home {
+  plans: Record<string, PlanMeta>;
   layout: LayoutDoc;
   spots: Spot[];
   scenes: SceneEntry[];
@@ -138,6 +148,8 @@ export interface HassEntity {
 
 export interface Hass {
   states: Record<string, HassEntity>;
+  areas?: Record<string, { area_id: string; name: string }>;
+  fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
   connection: {
     sendMessagePromise<T>(message: Record<string, unknown>): Promise<T>;
     subscribeMessage<T>(

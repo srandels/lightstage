@@ -14,7 +14,11 @@ export interface View {
 const MARGIN = 0.7;
 
 /** The smallest rectangle holding everything on a floor, with a margin. */
-export function floorBounds(floor: Floor | undefined, spots: Spot[]): View {
+export function floorBounds(
+  floor: Floor | undefined,
+  spots: Spot[],
+  extra: number[][] = [],
+): View {
   const xs: number[] = [];
   const ys: number[] = [];
   const add = (point: number[] | undefined) => {
@@ -27,6 +31,7 @@ export function floorBounds(floor: Floor | undefined, spots: Spot[]): View {
   for (const anchor of floor?.anchors ?? []) add(anchor.at);
   for (const fixture of floor?.fixtures ?? []) (fixture.path ?? []).forEach(add);
   for (const spot of spots) add(spot.at);
+  extra.forEach(add);
   if (!xs.length) return { x: -2, y: -2, w: 4, h: 4 };
   const x = Math.min(...xs) - MARGIN;
   const y = Math.min(...ys) - MARGIN;
@@ -192,4 +197,63 @@ export function idFrom(name: string): string {
 /** The middle of some points. */
 export function middle(points: number[][]): { x: number; y: number } {
   return centre(points);
+}
+
+// ---- Drawing rooms over a plan image ----------------------------------------
+
+/** Where a plan image sits: its corner in metres and the size of a pixel. */
+export interface Placement {
+  x: number;
+  y: number;
+  metres_per_pixel: number;
+}
+
+/**
+ * Where a tapped corner goes. A tap near a corner that already exists lands
+ * on it, so rooms share walls exactly. Otherwise a tap nearly level with or
+ * nearly above the previous corner is made exactly so, so walls come out
+ * square. `reach` is how near counts, in metres.
+ */
+export function snapCorner(
+  point: { x: number; y: number },
+  previous: number[] | undefined,
+  corners: number[][],
+  reach: number,
+): number[] {
+  let best: number[] | undefined;
+  let nearest = reach;
+  for (const corner of corners) {
+    const distance = Math.hypot(corner[0] - point.x, corner[1] - point.y);
+    if (distance <= nearest) {
+      nearest = distance;
+      best = corner;
+    }
+  }
+  if (best) return [best[0], best[1]];
+  let { x, y } = point;
+  if (previous) {
+    if (Math.abs(x - previous[0]) <= reach) x = previous[0];
+    if (Math.abs(y - previous[1]) <= reach) y = previous[1];
+  }
+  return [tidy(x), tidy(y)];
+}
+
+/**
+ * Set a plan image's scale from one known length: the two points tapped are
+ * really `metres` apart. The first point stays where it is on the plan.
+ */
+export function rescaled(
+  placement: Placement,
+  first: number[],
+  second: number[],
+  metres: number,
+): Placement {
+  const drawn = Math.hypot(second[0] - first[0], second[1] - first[1]);
+  if (!(drawn > 0) || !(metres > 0)) return placement;
+  const factor = metres / drawn;
+  return {
+    x: first[0] - (first[0] - placement.x) * factor,
+    y: first[1] - (first[1] - placement.y) * factor,
+    metres_per_pixel: placement.metres_per_pixel * factor,
+  };
 }
