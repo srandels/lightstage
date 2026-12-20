@@ -89,15 +89,45 @@ def draw_layout(
                 classes.append("waiting")
             if spot.estimated:
                 classes.append("estimated")
-            style = ""
+            # The fill is written on each spot, not left to the style sheet:
+            # simple SVG viewers do not all follow class rules.
             paint = paints.get(spot.entity or "")
             if paint is not None:
-                style = f' style="fill:{_fill(paint)}"'
+                fill = _fill(paint)
+            elif not spot.entity:
+                fill = "#ffffff"
+            elif paints:
+                fill = "#e4e4e0"  # the frame does not set this light
+                classes.append("unpainted")
+            else:
+                fill = "#ffd84d"
+            ink = "#ffffff" if fill == "#222" else "#111111"
             parts.append(
-                f'<circle cx="{px}" cy="{py}" r="9" '
-                f'class="{" ".join(classes)}"{style}/>'
-                f'<text x="{px}" y="{py + 22}" class="label">'
-                f"{escape(spot.label)}</text>"
+                f'<circle cx="{px}" cy="{py}" r="10" '
+                f'class="{" ".join(classes)}" fill="{fill}">'
+                f"<title>{escape(spot.label)}</title></circle>"
+            )
+            # Lights in one fixture sit close together, so each carries only
+            # the end of its label (the 3 of chandelier/3) and the fixture is
+            # named once below. A label someone chose is written out in full.
+            fixture = layout.fixtures[spot.fixture]
+            short = spot.label.removeprefix(f"{spot.fixture}/")
+            if short != spot.label and len(short) <= 3:
+                parts.append(
+                    f'<text x="{px}" y="{py + 4}" class="number" fill="{ink}">'
+                    f"{escape(short)}</text>"
+                )
+            elif spot.label != spot.fixture or len(fixture.get("lights") or [0]) > 1:
+                parts.append(
+                    f'<text x="{px}" y="{py + 24}" class="label">'
+                    f"{escape(spot.label)}</text>"
+                )
+        for fixture_id in dict.fromkeys(s.fixture for s in spots):
+            mine = [s for s in spots if s.fixture == fixture_id]
+            px, py = at(sum(s.x for s in mine) / len(mine), max(s.y for s in mine))
+            parts.append(
+                f'<text x="{px}" y="{py + 26}" class="label">'
+                f"{escape(fixture_id)}</text>"
             )
         offset += width + _GAP
 
@@ -114,10 +144,10 @@ def draw_layout(
         ".anchor{stroke:#888;stroke-width:1.5}"
         ".anchorname{font-size:11px;fill:#888;font-style:italic}"
         ".strip{fill:none;stroke:#c9a400;stroke-width:5;stroke-linecap:round}"
-        ".spot{fill:#ffd84d;stroke:#333;stroke-width:1.5}"
-        ".spot.waiting{fill:#fff}"
+        ".spot{stroke:#333;stroke-width:1.5}"
         ".spot.estimated{stroke-dasharray:3 2}"
         ".label{font-size:11px;fill:#111;text-anchor:middle}"
+        ".number{font-size:11px;font-weight:600;text-anchor:middle}"
         "</style>"
         f'<rect width="{total_w}" height="{total_h}" fill="#fff"/>'
         + "".join(parts)

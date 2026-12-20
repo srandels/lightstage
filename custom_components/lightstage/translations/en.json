@@ -30,6 +30,10 @@
     }
   },
   "services": {
+    "formats": {
+      "name": "Read the formats",
+      "description": "The scene format and the layout format in brief. Read this before writing a scene or a layout. Touches no light."
+    },
     "get_layout": {
       "name": "Read the layout",
       "description": "Read the whole layout: every floor, room, anchor, fixture and light spot, in metres. Touches no light."

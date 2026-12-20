@@ -31,6 +31,7 @@ fixture, role, position and nearness to anchors such as the sofa, orders \
 them, and paints colours from the home's palette in layers.
 
 How to work:
+- Call formats before writing a scene or a layout: it has every field.
 - Start with describe_room or get_layout to see the space, and get_palette \
 for the colours this home has names for.
 - Always check_scene before play_scene, and read scene_frames to see what \

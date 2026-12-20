@@ -1,4 +1,5 @@
 # Written by scripts/sync_services.py from operations.py. Do not edit.
+formats: {}
 get_layout: {}
 set_layout:
   fields:
