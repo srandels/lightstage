@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Grows with the code: lint, tests and Home Assistant validation are
+      # added here so that the one required check always covers everything.
+      - name: Required files are present
+        run: |
+          for f in LICENSE README.md CONTRIBUTING.md SECURITY.md .github/CODEOWNERS; do
+            test -s "$f" || { echo "missing $f"; exit 1; }
+          done
+      - name: No private home data
+        run: |
+          # A layout is a floor plan. Only the made-up example may be committed.
+          found=$(git ls-files | grep -E '(^|/)(\.env|secrets\.ya?ml|.*\.layout\.(json|ya?ml))$' | grep -v '^examples/' || true)
+          if [ -n "$found" ]; then echo "private-looking files committed:"; echo "$found"; exit 1; fi

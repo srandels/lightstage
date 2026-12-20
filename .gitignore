@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+.env
+secrets.yaml
+*.layout.json
+*.layout.yaml
+!examples/**
+.DS_Store
