@@ -1,0 +1,20 @@
+# A moving scene: three colours travel around the chandelier, one place every
+# eight seconds, while the strip behind the TV changes slowly in time.
+version: 1
+name: Carousel
+description: Colours travel slowly around the chandelier.
+icon: mdi:ferris-wheel
+step: 8
+fade: 5
+lasts: 120
+level: 30%
+levels:
+  indigo: 45%        # blues read dimmer than reds at the same level
+layers:
+  - where: {fixture: chandelier}
+    order: ring
+    pattern: [crimson, magenta, indigo]
+    shift: 1
+  - where: {fixture: tv_strip}
+    sequence: [indigo, magenta]
+    hold: 3

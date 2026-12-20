@@ -180,17 +180,24 @@ layers:
     leave: true                        # never touched by this scene
 ```
 
-Selecting: `room`, `floor`, `fixture`, `role`, `mount`, bounds in metres or
-anchor names, `nearest`, `within` a distance, `above`/`below` a height, and
-`except`. Ordering: an axis, a ring, outward from an anchor, along a path, by
-height. Painting: one colour, a pattern, a gradient, a sequence in time.
+Selecting: `room`, `floor`, `fixture`, `role`, `mount`, `beam`, bounds in
+metres or anchor names, `nearest`, `within` a distance, `above`/`below` a
+height, and `except`. Ordering: as the fixture lists them, an axis, a ring,
+outward from an anchor, by height; along a strip's path comes with strips in
+stage 4. Painting: one colour, a pattern, a gradient, a sequence in time, or
+`leave`. Every field is in [scenes.md](scenes.md).
+
+A level is a percentage, a raw brightness (`2/255`), or `lowest`: the lowest
+level that holds on each light. Dim scenes are the ones people keep, so the
+bottom of the range has to be reachable and exact.
 
 Colours come from a palette the home keeps: names for colours that were
 judged by eye on the real bulbs. A starter palette ships with the project.
 
 Checking a scene answers, without touching a light: which lights each layer
 selects, what every step sets, what the scene cannot do on these bulbs (a
-colour on a white-only bulb, a level below what holds), and how many commands
+colour on a white-only bulb, a level below what holds) and what they get
+instead, which spots it selects that have no bulb yet, and how many commands
 a step costs against what the network can carry.
 
 ## Playing
@@ -360,8 +367,10 @@ scan file format. Any scanner whose output can be turned into a layout
 document is supported by writing that conversion; the project ships one for
 textured meshes and one for RoomPlan in stage 3.
 
-1. Whether gradients interpolate in a perceptual colour space, and how to
-   treat lights that can only do white.
+1. Whether gradients should interpolate in a perceptual colour space. For
+   now a gradient between two whites stays white (even steps in mireds) and
+   any other goes the short way round the hue wheel. A light that can only do
+   white takes the level and ignores the colour, and `check` says so.
 2. Whether the palette is per home only, or also shareable.
 3. How much of a scene a voice or chat agent should be allowed to change
    without a person confirming.

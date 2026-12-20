@@ -1,0 +1,13 @@
+# As dim as the bulbs will hold, for finding the way at night.
+version: 1
+name: Night
+description: The lowest amber the bulbs will hold, in the hall and by the bed.
+icon: mdi:weather-night
+fade: 2
+layers:
+  - where: {room: hall}
+    colour: amber
+    level: lowest
+  - where: {room: bedroom, mount: table}
+    colour: amber
+    level: lowest

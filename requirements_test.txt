@@ -1,0 +1,4 @@
+# What the `checks` job installs. pytest-homeassistant pins the Home Assistant
+# version the tests run against.
+pytest-homeassistant==2026.12.3
+ruff==0.17.8

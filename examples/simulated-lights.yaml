@@ -1,0 +1,30 @@
+# The example house's lights, simulated. Lightstage creates these entities
+# when "Add the example house" is chosen during setup, so the example layout
+# and scenes can be tried with no hardware.
+#
+# kind: colour (colour and white), white (white only), dim (brightness only).
+# `members` makes a group that switches the lights it lists.
+light.example_chandelier: {name: Example chandelier, members: [light.example_chandelier_1, light.example_chandelier_2, light.example_chandelier_3, light.example_chandelier_4, light.example_chandelier_5, light.example_chandelier_6]}
+light.example_chandelier_1: {name: Example chandelier 1, kind: colour}
+light.example_chandelier_2: {name: Example chandelier 2, kind: colour}
+light.example_chandelier_3: {name: Example chandelier 3, kind: colour}
+light.example_chandelier_4: {name: Example chandelier 4, kind: colour}
+light.example_chandelier_5: {name: Example chandelier 5, kind: colour}
+light.example_chandelier_6: {name: Example chandelier 6, kind: colour}
+light.example_living_can_1: {name: Example living can 1, kind: white}
+light.example_living_can_2: {name: Example living can 2, kind: white}
+light.example_living_can_3: {name: Example living can 3, kind: white}
+light.example_living_can_4: {name: Example living can 4, kind: white}
+light.example_reading_lamp: {name: Example reading lamp, kind: white}
+light.example_tv_strip: {name: Example TV strip, kind: colour}
+light.example_kitchen_can_1: {name: Example kitchen can 1, kind: colour}
+light.example_kitchen_can_2: {name: Example kitchen can 2, kind: colour}
+light.example_kitchen_can_3: {name: Example kitchen can 3, kind: colour}
+light.example_kitchen_can_4: {name: Example kitchen can 4, kind: colour}
+light.example_island_pendant_1: {name: Example island pendant 1, kind: white}
+light.example_island_pendant_2: {name: Example island pendant 2, kind: white}
+light.example_island_pendant_3: {name: Example island pendant 3, kind: white}
+light.example_hall_light: {name: Example hall light, kind: dim}
+light.example_bedroom_ceiling: {name: Example bedroom ceiling, kind: colour}
+light.example_bedside_left: {name: Example bedside left, kind: colour}
+light.example_bedside_right: {name: Example bedside right, kind: colour}
