@@ -9,7 +9,11 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "light"
+    "frontend",
+    "http",
+    "light",
+    "panel_custom",
+    "websocket_api"
   ],
   "documentation": "https://github.com/srandels/lightstage",
   "integration_type": "service",

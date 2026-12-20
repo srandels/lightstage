@@ -13,7 +13,7 @@ jobs:
     name: checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Grows with the code: lint, tests and Home Assistant validation are
       # added here so that the one required check always covers everything.
       - name: Required files are present
@@ -34,6 +34,22 @@ jobs:
           ruff format --check .
       - name: Tests
         run: pytest -q
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - name: "Panel: types, tests, and the built file is the one committed"
+        working-directory: panel
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          if ! git diff --exit-code -- ../custom_components/lightstage/frontend; then
+            echo "The committed panel file is not what the source builds. Run: cd panel && npm run build"
+            exit 1
+          fi
       - name: Home Assistant validation (hassfest)
         uses: home-assistant/actions/hassfest@master
       - name: Marketplace validation (HACS)

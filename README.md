@@ -32,13 +32,15 @@ layers:
 
 ## Status
 
-**Stage 1 of 4 is built: the core.** There is no release yet, and no panel:
-today you work through Home Assistant's actions, or let an AI agent do it.
+**Stage 1 of 4 is built: the core. Stage 2, the panel, is under way.** There
+is no release yet. The panel shows the plan and the scenes and can check,
+preview, play and save them; changing the layout still goes through Home
+Assistant's actions or an AI agent.
 
 | | |
 |---|---|
 | Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a made-up example house with simulated lights |
-| Not built yet | The panel (plan editor, drag to place, live preview). Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
+| Not built yet | The rest of the panel: moving and adding lights, drawing rooms over a plan image, matching bulbs by tapping. Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
 | Tried on | Simulated lights only, in tests and in a local Home Assistant 2026.12. The player's manners come from a private predecessor that ran on real Zigbee bulbs, but this code has not yet driven real ones. Treat it as early |
 
 The plan is in [`docs/design.md`](docs/design.md).
@@ -55,7 +57,14 @@ place for now.
 2. *Settings → Devices & services → Add integration → Lightstage*. Tick
    **Add the example house**. This creates simulated lights
    (`light.example_...`), a layout and three scenes. Nothing real is touched.
-3. In *Developer tools → Actions*, check a scene. This never changes a light:
+3. Open **Lightstage** in the sidebar. You see the plan of the example house
+   with every light on it. Pick a scene to see it on the plan, step by step,
+   without touching a light; **Play on the lights** puts it on the simulated
+   lights, and the plan then shows them as they are. **Stop** puts them back.
+
+The same things, and everything the panel cannot do yet, are actions:
+
+1. In *Developer tools → Actions*, check a scene. This never changes a light:
 
    ```yaml
    action: lightstage.check_scene
@@ -65,9 +74,9 @@ place for now.
 
    The answer says which lights each layer selects, what the lights cannot
    do, and what a step costs the network.
-4. Read every step as a table with `lightstage.scene_frames`, or get a
+2. Read every step as a table with `lightstage.scene_frames`, or get a
    picture of it on the plan with `lightstage.draw_layout`.
-5. Play it, then put the lights back:
+3. Play it, then put the lights back:
 
    ```yaml
    action: lightstage.play_scene
@@ -81,7 +90,7 @@ place for now.
 
    The saved scenes are also ordinary scene entities: `scene.evening`,
    `scene.carousel`, `scene.night`.
-6. Write your own. `scene` takes a saved scene's ID, or a whole scene as in
+4. Write your own. `scene` takes a saved scene's ID, or a whole scene as in
    [`docs/scenes.md`](docs/scenes.md); the examples are in
    [`examples/scenes`](examples/scenes).
 
@@ -137,6 +146,14 @@ pip install -r requirements_test.txt
 
 ```bash
 ruff check . && ruff format --check . && pytest -q
+```
+
+The panel is in `panel/` (Node 22 or newer). Its built file,
+`custom_components/lightstage/frontend/lightstage-panel.js`, is committed:
+build it and commit the result with any change to the panel.
+
+```bash
+cd panel && npm ci && npm run typecheck && npm test && npm run build
 ```
 
 ## Licence

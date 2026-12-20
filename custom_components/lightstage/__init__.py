@@ -18,9 +18,11 @@ from .const import (
     DOMAIN,
 )
 from .example import EXAMPLE_LAYOUT, EXAMPLE_SCENES
+from .panel import async_register_panel, async_remove_panel, async_serve_panel
 from .player import Player
 from .services import async_setup_services
 from .store import Home
+from .websocket import async_setup_websocket
 
 # The simulated lights come first, so that scenes find them when they load.
 PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SCENE]
@@ -41,8 +43,13 @@ type LightstageConfigEntry = ConfigEntry[Runtime]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions. They answer once Lightstage is set up."""
+    """Register the actions and what the panel talks to.
+
+    They answer once Lightstage is set up.
+    """
     async_setup_services(hass)
+    async_setup_websocket(hass)
+    await async_serve_panel(hass)
     return True
 
 
@@ -67,6 +74,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: LightstageConfigEntry) -
         llm.async_register_api(hass, LightstageAPI(hass, entry.runtime_data))
     )
     entry.async_on_unload(entry.add_update_listener(_async_options_changed))
+    await async_register_panel(hass)
+    entry.async_on_unload(lambda: async_remove_panel(hass))
     return True
 
 

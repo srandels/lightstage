@@ -1,0 +1,22 @@
+{
+  "name": "lightstage-panel",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The Lightstage panel for Home Assistant. Built into custom_components/lightstage/frontend/.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --test"
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
