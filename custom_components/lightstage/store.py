@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
 from .const import (
+    SIGNAL_CHANGED,
     SIGNAL_SCENES_CHANGED,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
@@ -110,6 +111,7 @@ class Home:
             raise LayoutError(problems)
         self.layout_doc = doc
         self._save()
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "layout")
 
     @callback
     def set_colour(self, name: str, entry: dict[str, Any] | None) -> None:
@@ -124,6 +126,7 @@ class Home:
                 raise LayoutError([f"colour `{name}`: {problem}"])
             self.palette[name] = entry
         self._save()
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "palette")
 
     @callback
     def save_scene(self, scene: dict[str, Any], scene_id: str | None = None) -> str:
@@ -132,6 +135,7 @@ class Home:
         self.scenes[scene_id] = copy.deepcopy(scene)
         self._save()
         async_dispatcher_send(self.hass, SIGNAL_SCENES_CHANGED)
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "scenes")
         return scene_id
 
     @callback
@@ -142,6 +146,7 @@ class Home:
         del self.scenes[scene_id]
         self._save()
         async_dispatcher_send(self.hass, SIGNAL_SCENES_CHANGED)
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "scenes")
 
     async def async_flush(self) -> None:
         """Write now, for unloading."""

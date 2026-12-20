@@ -55,9 +55,11 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .compiler import Call, Compiled, Paint
+from .const import SIGNAL_CHANGED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,6 +118,11 @@ class Player:
     def playing(self) -> bool:
         """Whether a scene, or an identification, has the lights."""
         return self._session is not None
+
+    @callback
+    def _changed(self) -> None:
+        """Tell whoever is watching, such as the panel, to ask for the status."""
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED, "player")
 
     def status(self) -> dict[str, Any]:
         """What is playing, for people and agents."""
@@ -269,6 +276,7 @@ class Player:
         session = _Session(name, Context(), entities, snapshot)
         self._session = session
         self.last_stop = None
+        self._changed()
         session.unsub = async_track_state_change_event(
             self.hass, entities, self._light_changed
         )
@@ -292,6 +300,7 @@ class Player:
             await self._stand_aside(session, manual=False)
         if self._session is session:
             self._session = None
+            self._changed()
 
     @callback
     def _light_changed(self, event: Event[EventStateChangedData]) -> None:
@@ -385,6 +394,7 @@ class Player:
             session.task = self._entry.async_create_background_task(
                 self.hass, self._run(session, compiled), f"lightstage {compiled.name}"
             )
+            self._changed()
         return result
 
     async def _run(self, session: _Session, compiled: Compiled) -> None:
@@ -412,6 +422,7 @@ class Player:
             index = number % len(compiled.frames)
             session.frame = compiled.frames[index]
             session.step = number
+            self._changed()
             await self._paint(compiled.calls[index], compiled.fade, session.context)
             number += 1
         # Time is up. The lights stay as they are: three hours on, putting
@@ -420,6 +431,7 @@ class Player:
             self.last_stop = "its time was up"
             session.task = None
             await self._end(session, release=True)
+            self._changed()
 
     async def async_show(
         self, name: str, paints: dict[str, Paint], seconds: float
@@ -472,6 +484,7 @@ class Player:
             return {"stopped": None, "restored": []}
         self._session = None
         self.last_stop = reason
+        self._changed()
         await self._end(session, release=True)
         restored: list[str] = []
         if restore:

@@ -2,3 +2,6 @@
 # version the tests run against.
 pytest-homeassistant==2026.12.3
 ruff==0.17.8
+# The panel needs Home Assistant's frontend to set up; the version is the one
+# this Home Assistant asks for.
+home-assistant-frontend==20261125.7

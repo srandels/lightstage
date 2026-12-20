@@ -1,6 +1,7 @@
 # Lightstage design
 
-Status: stage 1 (the core) is built; stages 2 to 4 are a plan. Comments in
+Status: stage 1 (the core) is built and stage 2 (the panel) is under way;
+stages 3 and 4 are a plan. Comments in
 issues are welcome.
 
 ## What it is
@@ -71,7 +72,8 @@ be written by a person, by an AI agent, or by both together in the room.
   dashboard open. The work is small geometry on tens of lights; the limit is
   the radio network, not the language.
 - **Panel (TypeScript).** The layout editor and scene preview. It asks the
-  integration for frames and never computes them itself.
+  integration for frames and never computes them itself. More in
+  [The panel](#the-panel).
 - **Installed through the Marketplace** as a custom integration, so it works
   on every installation type. No app (add-on) is required.
 
@@ -260,6 +262,35 @@ at night, dim).
 Rules for agents, enforced by the integration and not by trust: checking and
 previewing never touch lights; playing needs an explicit call; a scene that
 would exceed the network budget is refused with the reason.
+
+## The panel
+
+A sidebar entry for administrators. It is made for a phone held in the room
+and works the same at a desk.
+
+- **It has no logic of its own.** Every edit, check, preview and play is one
+  of the operations in the list above, called over Home Assistant's
+  websocket and checked exactly as its action is. Frames arrive from the
+  compiler with each paint's drawing colour already worked out.
+- **It listens.** The integration says when the layout, the scenes, the
+  palette or the player change, so what an agent or another person does
+  shows on the plan as it happens. A person and an agent can set a home up
+  together, each seeing the other's work.
+- **The plan shows one of two things, and says which:** the lights as they
+  are now, or a step of a scene with no light touched. Playing is always a
+  separate, explicit button.
+- **Scenes are written as text** in the panel, with the check and the
+  preview updating as you type. A scene editor with controls is not planned
+  for this stage: the format is small, and an agent writes it well.
+- **How it is built.** TypeScript and Lit, as Home Assistant's own panels
+  are, bundled into one file by esbuild. The built file is committed, because
+  an install from the repository runs no build; the `checks` job builds it
+  again and fails if the committed file differs. The file's address carries
+  its digest, so a browser never shows an old panel after an update.
+- **English only for now.** The panel's words are not yet in the translation
+  files.
+
+It is built in four parts: see and play; edit; draw; match.
 
 ## Getting a layout
 

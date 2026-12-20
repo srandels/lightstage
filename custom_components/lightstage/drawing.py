@@ -93,7 +93,7 @@ def draw_layout(
             # simple SVG viewers do not all follow class rules.
             paint = paints.get(spot.entity or "")
             if paint is not None:
-                fill = _fill(paint)
+                fill = paint_fill(paint)
             elif not spot.entity:
                 fill = "#ffffff"
             elif paints:
@@ -155,7 +155,7 @@ def draw_layout(
     )
 
 
-def _fill(paint: dict[str, Any]) -> str:
+def paint_fill(paint: dict[str, Any]) -> str:
     """A paint as a colour to draw with. Off is dark."""
     if not paint.get("brightness"):
         return "#222"

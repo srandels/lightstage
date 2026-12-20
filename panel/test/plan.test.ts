@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { centre, floorBounds, inkOn, liveLook, pan, shortLabel, toFloor, zoomAt } from "../src/plan";
+import type { Floor, Spot } from "../src/types";
+
+const close = (actual: number, wanted: number) =>
+  assert.ok(Math.abs(actual - wanted) < 1e-6, `${actual} is not ${wanted}`);
+
+const spot = (over: Partial<Spot> = {}): Spot => ({
+  label: "chandelier/3",
+  entity: "light.example_chandelier_3",
+  floor: "ground",
+  room: "living",
+  fixture: "chandelier",
+  at: [2.4, 2.3, 2.0],
+  role: "decorative",
+  mount: "pendant",
+  beam: "all",
+  estimated: false,
+  ...over,
+});
+
+const floor: Floor = {
+  id: "ground",
+  rooms: [{ id: "living", outline: [[0, 0], [5, 0], [5, 4], [0, 4]] }],
+  anchors: [{ id: "window", at: [2.5, -0.2] }],
+  fixtures: [{ id: "strip", shape: "path", path: [[4.8, 1], [5.4, 3]] }],
+};
+
+describe("floorBounds", () => {
+  it("holds rooms, anchors, strips and spots, with a margin", () => {
+    const b = floorBounds(floor, [spot({ at: [-0.5, 2, 0] })]);
+    close(b.x, -1.2);
+    close(b.y, -0.9);
+    close(b.x + b.w, 6.1);
+    close(b.y + b.h, 4.7);
+  });
+  it("gives an empty floor something to show", () => {
+    assert.deepEqual(floorBounds(undefined, []), { x: -2, y: -2, w: 4, h: 4 });
+  });
+});
+
+describe("zoomAt and pan", () => {
+  const bounds = { x: 0, y: 0, w: 10, h: 5 };
+  it("keeps the point under the finger still", () => {
+    const view = zoomAt(bounds, { x: 2, y: 1 }, 2, bounds);
+    close(view.w, 5);
+    close(view.h, 2.5);
+    // The point was 20% across and 20% down, and still is.
+    close((2 - view.x) / view.w, 0.2);
+    close((1 - view.y) / view.h, 0.2);
+  });
+  it("stops at a metre across, and at four floors wide", () => {
+    assert.equal(zoomAt(bounds, { x: 5, y: 2 }, 1000, bounds).w, 1);
+    assert.equal(zoomAt(bounds, { x: 5, y: 2 }, 0.001, bounds).w, 40);
+  });
+  it("pans by metres", () => {
+    assert.deepEqual(pan(bounds, 1, -2), { x: -1, y: 2, w: 10, h: 5 });
+  });
+});
+
+describe("toFloor", () => {
+  it("allows for the bars of a plan that fits by height", () => {
+    // A 4 by 4 metre view in an 800 by 400 box: 100 px a metre, 200 px bars.
+    const view = { x: 0, y: 0, w: 4, h: 4 };
+    const box = { left: 10, top: 20, width: 800, height: 400 };
+    const p = toFloor(view, box, 10 + 200, 20);
+    close(p.x, 0);
+    close(p.y, 0);
+    close(p.metresPerPixel, 0.01);
+    const q = toFloor(view, box, 10 + 600, 20 + 400);
+    close(q.x, 4);
+    close(q.y, 4);
+  });
+});
+
+describe("shortLabel", () => {
+  it("is the number within the fixture", () => {
+    assert.equal(shortLabel(spot()), "3");
+  });
+  it("is nothing for a label somebody chose", () => {
+    assert.equal(shortLabel(spot({ label: "reading_lamp", fixture: "reading_lamp" })), null);
+    assert.equal(shortLabel(spot({ label: "chandelier/north" })), null);
+  });
+});
+
+describe("liveLook", () => {
+  const state = (s: string, attributes: Record<string, unknown> = {}) => ({
+    entity_id: "light.example_chandelier_3",
+    state: s,
+    attributes,
+  });
+  it("shows a light's colour, glowing with its brightness", () => {
+    const look = liveLook(spot(), state("on", { brightness: 128, rgb_color: [255, 0, 64] }));
+    assert.equal(look.fill, "#ff0040");
+    assert.ok(look.glow > 0.6);
+    assert.equal(look.text, "on, 50%");
+  });
+  it("gives a white-only light a warm white", () => {
+    assert.equal(liveLook(spot(), state("on", { brightness: 255 })).fill, "#ffd68c");
+  });
+  it("never says 0% for a light that is on", () => {
+    assert.equal(liveLook(spot(), state("on", { brightness: 1 })).text, "on, 1%");
+  });
+  it("tells off, silent and empty apart", () => {
+    assert.equal(liveLook(spot(), state("off")).text, "off");
+    assert.equal(liveLook(spot(), state("unavailable")).text, "not answering");
+    assert.equal(liveLook(spot(), undefined).faded, true);
+    assert.equal(liveLook(spot({ entity: null }), undefined).text, "no bulb yet");
+  });
+});
+
+describe("inkOn and centre", () => {
+  it("picks ink that reads", () => {
+    assert.equal(inkOn("#ffd84d"), "#111111");
+    assert.equal(inkOn("#30108a"), "#ffffff");
+  });
+  it("finds the middle of a room", () => {
+    assert.deepEqual(centre([[0, 0], [4, 0], [4, 2], [0, 2]]), { x: 2, y: 1 });
+  });
+});
