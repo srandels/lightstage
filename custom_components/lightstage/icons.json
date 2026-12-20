@@ -1,5 +1,8 @@
 {
   "services": {
+    "formats": {
+      "service": "mdi:book-open-variant-outline"
+    },
     "get_layout": {
       "service": "mdi:floor-plan"
     },

@@ -78,10 +78,10 @@ async def test_find_lights(act):
 
 async def test_draw(act):
     svg = (await act("draw_layout"))["svg"]
-    assert svg.startswith("<svg ") and ">chandelier/1</text>" in svg
+    assert svg.startswith("<svg ") and "<title>chandelier/1</title>" in svg
     coloured = (await act("draw_layout", scene="carousel", step=7))["svg"]
     assert "<title>Carousel, step 1</title>" in coloured  # 7 of 6 steps: comes round
-    assert coloured.count('style="fill:') == 7
+    assert coloured.count('fill="#e4e4e0"') == 15  # the 7 it sets are coloured
 
 
 async def test_unplaced_lights(hass, act):

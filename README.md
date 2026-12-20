@@ -9,16 +9,135 @@ around the chandelier. It works with any light Home Assistant can control, and
 it is built so that an AI agent can set it up and design with it as easily as
 a person can.
 
-**Status: design stage. There is nothing to install yet.** The plan is in
-[`docs/design.md`](docs/design.md).
+![The example house with the Evening scene on it](docs/images/example-evening.svg)
+
+A scene is a small file that never names a bulb:
+
+```yaml
+name: Evening
+level: 40%
+layers:
+  - where: {room: [living, kitchen], role: general}
+    order: {from: window}
+    gradient: [soft_white, candle]
+  - where: {fixture: chandelier}
+    order: ring
+    pattern: [amber, rose]
+  - where: {nearest: {to: sofa, count: 2}}
+    colour: warm_white
+    level: 60%
+  - where: {role: task}
+    leave: true
+```
+
+## Status
+
+**Stage 1 of 4 is built: the core.** There is no release yet, and no panel:
+today you work through Home Assistant's actions, or let an AI agent do it.
+
+| | |
+|---|---|
+| Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a made-up example house with simulated lights |
+| Not built yet | The panel (plan editor, drag to place, live preview). Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
+| Tried on | Simulated lights only, in tests and in a local Home Assistant 2026.12. The player's manners come from a private predecessor that ran on real Zigbee bulbs, but this code has not yet driven real ones. Treat it as early |
+
+The plan is in [`docs/design.md`](docs/design.md).
+
+## Try it
+
+You need Home Assistant 2026.12 or newer. A test installation is the right
+place for now.
+
+1. In Home Assistant's Marketplace (formerly HACS), add
+   `https://github.com/srandels/lightstage` as a custom repository of type
+   *Integration*, install **Lightstage**, and restart Home Assistant. With no
+   release yet this installs the `main` branch.
+2. *Settings → Devices & services → Add integration → Lightstage*. Tick
+   **Add the example house**. This creates simulated lights
+   (`light.example_...`), a layout and three scenes. Nothing real is touched.
+3. In *Developer tools → Actions*, check a scene. This never changes a light:
+
+   ```yaml
+   action: lightstage.check_scene
+   data:
+     scene: evening
+   ```
+
+   The answer says which lights each layer selects, what the lights cannot
+   do, and what a step costs the network.
+4. Read every step as a table with `lightstage.scene_frames`, or get a
+   picture of it on the plan with `lightstage.draw_layout`.
+5. Play it, then put the lights back:
+
+   ```yaml
+   action: lightstage.play_scene
+   data:
+     scene: carousel
+   ```
+
+   ```yaml
+   action: lightstage.stop
+   ```
+
+   The saved scenes are also ordinary scene entities: `scene.evening`,
+   `scene.carousel`, `scene.night`.
+6. Write your own. `scene` takes a saved scene's ID, or a whole scene as in
+   [`docs/scenes.md`](docs/scenes.md); the examples are in
+   [`examples/scenes`](examples/scenes).
+
+For a real home, leave the example house off and build the layout with the
+actions (`set_room`, `set_fixture`, `identify`, `match_bulbs` and the rest),
+or hand the job to an agent. The layout format is in
+[`docs/layout.md`](docs/layout.md).
+
+## With an AI agent
+
+Every action is also a tool in a tool set called **Lightstage**, registered
+with Home Assistant itself. So:
+
+- **Home Assistant's MCP server** integration serves the tools to any MCP
+  client (Claude, and others) with no extra server.
+- **Assist conversation agents** can be given the Lightstage tool set in
+  their options.
+
+The tools and actions are for administrators. Checking and drawing never
+touch a light; playing and identifying say plainly that they do.
+
+[`skills/lightstage/SKILL.md`](skills/lightstage/SKILL.md) is the method for
+an agent: how to set up a home with a person in the room (positions first, a
+labelled drawing to answer against, matching bulbs by colour) and how to
+design a scene by eye.
+
+## What it does to your lights
+
+- Nothing, until you play a scene or identify bulbs.
+- Playing records what the lights were. `stop` puts them back.
+- Switch off any light a scene has on and the scene stops.
+- Lights a scene does not mention are never touched.
+- Commands are paced (four a second for each network unless you change it),
+  so a Zigbee network is not flooded.
+- If Adaptive Lighting is installed, it is asked to leave the scene's lights
+  alone, and gets them back afterwards.
+- Your layout stays in Home Assistant's storage. Nothing leaves your home.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Every change goes through a pull
-request with review and passing checks; nobody pushes to `main`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Every
+change goes through a pull request with passing checks; nobody pushes to
+`main`.
 
 A layout is a floor plan of someone's home. Never post a real one in an issue
 or a pull request: use the made-up example house.
+
+To run the checks yourself (Python 3.14):
+
+```bash
+pip install -r requirements_test.txt
+```
+
+```bash
+ruff check . && ruff format --check . && pytest -q
+```
 
 ## Licence
 

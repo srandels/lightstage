@@ -29,6 +29,7 @@ from .compiler import Compiled, Options, Paint, compile_scene, select
 from .drawing import draw_layout
 from .layout import BEAMS, MOUNTS, ROLES, SHAPES, LayoutError
 from .palette import IDENTIFY_COLOURS
+from .reference import LAYOUT_FORMAT, SCENE_FORMAT
 from .store import scene_id_from
 
 if TYPE_CHECKING:
@@ -154,6 +155,10 @@ def _given(data: dict[str, Any], *skip: str) -> dict[str, Any]:
 
 
 # ---- Reading the layout -----------------------------------------------------
+
+
+async def _formats(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    return {"scene": SCENE_FORMAT, "layout": LAYOUT_FORMAT}
 
 
 async def _get_layout(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
@@ -515,6 +520,15 @@ _CHARACTER = (
 )
 
 OPERATIONS: tuple[Operation, ...] = (
+    Operation(
+        "formats",
+        "Read the formats",
+        "The scene format and the layout format in brief. Read this before "
+        "writing a scene or a layout. Touches no light.",
+        _formats,
+        read_only=True,
+        icon="mdi:book-open-variant-outline",
+    ),
     Operation(
         "get_layout",
         "Read the layout",
