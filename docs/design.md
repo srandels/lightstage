@@ -81,10 +81,16 @@ One versioned document per home, stored by the integration. Units are metres;
 the editor may show feet. Each floor has its own origin; `z` is height above
 that floor.
 
+The layout is a map of **spots**: places where a light is. A spot can exist
+before anyone knows which bulb is in it (`entity: null`). That is how a
+layout normally starts, whether it came from a scan, a drawing or a
+description: positions first, bulbs matched to them afterwards.
+
 ```yaml
 version: 1
 floors:
   - id: ground
+    accuracy: 0.1                    # metres: how far positions can be trusted
     rooms:
       - id: living
         area: living_room            # the Home Assistant area, if any
@@ -97,9 +103,12 @@ floors:
       - id: chandelier
         room: living
         shape: ring                  # ring | row | grid | single | path
-        lights:
+        group: light.chandelier      # the entity that switches all of it, if any
+        switch: living_wall          # fixtures with the same name share a wall switch
+        lights:                      # in physical order: around the ring
           - {entity: light.chandelier_1, at: [2.6, 2.0, 2.3]}
           - {entity: light.chandelier_2, at: [2.9, 2.2, 2.3]}
+          - {entity: null, at: [2.6, 2.4, 2.3], estimated: true}
       - id: reading_lamp
         room: living
         lights:
@@ -114,12 +123,31 @@ What a light records:
 
 | Field | Values | Notes |
 |---|---|---|
+| `entity` | a `light` entity, or null | Null is a spot whose bulb has not been matched yet. Scenes skip it and `check` lists it as waiting |
 | `at` | x, y, z in metres | `z` may be left out; the mount gives a default |
+| `label` | short text | What the spot is called on the labelled drawing (`K1`, `L3`). Made from the fixture and its place in it when left out |
+| `estimated` | true | The position was not measured: placed by eye, or the height guessed. Shown differently on the drawing so a person knows what to check |
 | `role` | task, general, ambient, accent, decorative | What the light is for. Guessed from fixture and name, always editable |
 | `mount` | ceiling, wall, table, floor, strip | |
 | `beam` | omni, down, up, aimed | `aimed` takes a direction |
 | capabilities | read from Home Assistant | Colour modes, white range, lowest level that holds. Not typed by hand |
 | quirks | per light or per integration | For example "repaint twice", "no faster than one command a second" |
+
+A fixture lists its lights in physical order: around a ring, along a row.
+That order is what a pattern runs along when a scene does not ask for
+another, and it is the order a person reads colours off in when bulbs are
+being matched to spots.
+
+Lights that lose power together are recorded: fixtures that give the same
+`switch` name hang off one wall switch. A scene cannot light one without the
+others having power, `check` says so, and the player treats them going
+unavailable together as someone using the switch. `group` names the entity
+that switches a whole fixture, where there is one, so the player can send one
+command when every light in it gets the same paint.
+
+`accuracy` on a floor says how far its positions can be trusted (a phone scan
+gives about 0.1 m). Selecting by distance closer than that is reported by
+`check`.
 
 A strip or string is a fixture with `shape: path` and a list of points, so one
 entity can cover a length of wall.
@@ -193,7 +221,9 @@ The same operations back the panel and the agent tools:
 - read the layout, or a compact description of one room;
 - find lights: by place, role, nearness; "what is near the sofa";
 - add, move and describe lights, fixtures, rooms and anchors;
-- blink a light so a person can say where it is;
+- draw the layout with a label on every spot, for a person to answer against;
+- identify bulbs: paint a fixture's bulbs each a different colour, or blink
+  one, so a person can say which is where;
 - check a scene and read its frames as a table;
 - render a preview image of a scene on the plan;
 - play, stop, save.
@@ -216,17 +246,61 @@ All routes write the same document, and all can be mixed.
 | Route | What it gives | Stage |
 |---|---|---|
 | Draw in the panel | Rooms over an optional plan image with one known length for scale; drag lights on | 2 |
-| Blink and place | The panel or agent blinks each unplaced light; the person taps where it is | 2 |
+| Identify and place | The panel shows a fixture's bulbs in different colours, or blinks one; the person taps where each is | 2 |
 | Type or generate | The file itself, by hand or by an agent from a description or photos | 1 |
-| 3D scan import | Rooms, heights and openings from an Apple RoomPlan export (USDZ or JSON); lights are then placed on it | 3 |
+| 3D scan import | A textured mesh (`.glb`, such as a Polycam export) or an Apple RoomPlan export (USDZ or JSON) becomes rooms, heights and proposed light spots, which a person confirms | 3 |
 | Existing plans | Light positions from an ha-floorplan SVG, Spatial Context, Device Floorplan | 3 |
 | Vendor layouts | Positions already entered elsewhere: Hue entertainment areas, Nanoleaf panels | 3 |
 | Camera identification | Point a phone at the room while lights blink in turn; positions are found from the video | 4, research |
 
 Camera identification is the least certain. Hue does it in a native app with
 the phone's motion tracking. From a browser panel it may need a companion
-route, and it will be a research spike before it is a promise. Blink and
-place covers the need until then.
+route, and it will be a research spike before it is a promise. Identifying by
+colour covers the need until then.
+
+### The setup method
+
+Whatever the route, setting up a home follows the same rounds. The first
+layout of a real home was made this way, and the skill teaches it.
+
+1. **Spots first.** Get positions with no bulbs: every spot has `at` and
+   `entity: null`. Rooms and anchors (sofa, TV, table) go in at the same time.
+2. **A labelled drawing.** The layout is drawn with a short label on every
+   spot, over the scan image when there is one. This is what the person looks
+   at and answers against: "L3 is not a light, it is the window", "there is
+   one more between K2 and K3".
+3. **A correction round.** The person supplies what no scan or drawing knows:
+   missed and misplaced lights, the heights of hanging fixtures, where the TV
+   is, which lights share a wall switch. Positions that were not measured are
+   marked `estimated`.
+4. **Match bulbs to spots by colour.** For one fixture at a time, every
+   unmatched bulb that could belong to it is set to a different colour at
+   once, and the person reads the colours off in the fixture's order. One
+   answer matches a whole fixture; two dozen bulbs take about ten minutes.
+   Bulbs that can only do white are blinked one at a time instead. The lights
+   are put back afterwards.
+5. **Roles.** Guessed from the fixture and name, then read back to the person
+   to correct.
+
+### Scans
+
+A scan is processed by a script on a computer, not inside Home Assistant.
+Meshes are large, the libraries that read them are heavy, and a person has to
+look at pictures along the way. The script hands over a layout document, and
+that document is the only thing Home Assistant receives.
+
+From a textured mesh the script samples a coloured point cloud and renders
+top-down images at a known scale (ceiling, below the ceiling, floor, walls),
+each with a height map. Rooms are traced from the walls image and anchors
+from the floor image. Light spots are proposed from the ceiling image: with
+the lights on during the scan, recessed lights show as near-white blobs. So do
+windows and glare, which is why every proposed spot is confirmed by a person
+looking at a crop. Hanging fixtures are too thin to scan: only their ceiling
+mounts show, so their heights come from a tape measure and are typed in
+during the correction round.
+
+RoomPlan exports give rooms, heights and openings directly but no lights, so
+spots are added on top by drawing or description.
 
 ## Privacy and safety
 
@@ -258,11 +332,12 @@ agent interface.
 Each stage ends in a tagged release that is useful on its own.
 
 1. **Core.** Layout store and format, compiler with tests, generic player
-   with budgets and restore, actions and agent tool set, scene entities, the
-   example house, the skill. A home can be set up and scenes designed by an
+   with budgets and restore, identifying bulbs by colour or blink, actions
+   and agent tool set, scene entities, the example house, the skill. A home can be set up and scenes designed by an
    agent or by editing files.
 2. **Panel.** Plan editor, drag and blink placement, roles, scene preview.
-3. **Importers.** RoomPlan scans, existing plans, vendor layouts.
+3. **Importers.** Scan scripts for textured meshes and RoomPlan, existing
+   plans, vendor layouts.
 4. **Reach.** Strips along paths, faster back-ends, camera identification.
 
 ## How the project is run
@@ -279,11 +354,14 @@ Each stage ends in a tagged release that is useful on its own.
 
 ## Open questions
 
-1. The exact file a 3D scan pipeline should hand over: RoomPlan's own export
-   only, or also a simpler neutral file that any scanner could be converted
-   to.
-2. Whether gradients interpolate in a perceptual colour space, and how to
+Settled: a scan pipeline hands over a layout document, the same file every
+other route writes, with spots that have no bulbs yet. There is no separate
+scan file format. Any scanner whose output can be turned into a layout
+document is supported by writing that conversion; the project ships one for
+textured meshes and one for RoomPlan in stage 3.
+
+1. Whether gradients interpolate in a perceptual colour space, and how to
    treat lights that can only do white.
-3. Whether the palette is per home only, or also shareable.
-4. How much of a scene a voice or chat agent should be allowed to change
+2. Whether the palette is per home only, or also shareable.
+3. How much of a scene a voice or chat agent should be allowed to change
    without a person confirming.
