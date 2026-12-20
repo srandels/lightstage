@@ -5,3 +5,6 @@ ruff==0.17.8
 # The panel needs Home Assistant's frontend to set up; the version is the one
 # this Home Assistant asks for.
 home-assistant-frontend==20261125.7
+# The test plugin patches this library but does not pin it, and a later
+# release broke that. This is the version this Home Assistant pins.
+habluetooth==7.2.1
