@@ -1,0 +1,76 @@
+{
+  "services": {
+    "get_layout": {
+      "service": "mdi:floor-plan"
+    },
+    "set_layout": {
+      "service": "mdi:floor-plan"
+    },
+    "describe_room": {
+      "service": "mdi:text-box-search-outline"
+    },
+    "find_lights": {
+      "service": "mdi:lightbulb-question-outline"
+    },
+    "draw_layout": {
+      "service": "mdi:draw"
+    },
+    "unplaced_lights": {
+      "service": "mdi:lightbulb-off-outline"
+    },
+    "set_room": {
+      "service": "mdi:floor-plan"
+    },
+    "set_anchor": {
+      "service": "mdi:map-marker-plus-outline"
+    },
+    "set_fixture": {
+      "service": "mdi:ceiling-light-multiple-outline"
+    },
+    "set_light": {
+      "service": "mdi:lightbulb-on-outline"
+    },
+    "remove": {
+      "service": "mdi:delete-outline"
+    },
+    "identify": {
+      "service": "mdi:lightbulb-question"
+    },
+    "match_bulbs": {
+      "service": "mdi:lightbulb-group-outline"
+    },
+    "check_scene": {
+      "service": "mdi:check-decagram-outline"
+    },
+    "scene_frames": {
+      "service": "mdi:table"
+    },
+    "play_scene": {
+      "service": "mdi:play"
+    },
+    "stop": {
+      "service": "mdi:stop"
+    },
+    "status": {
+      "service": "mdi:information-outline"
+    },
+    "save_scene": {
+      "service": "mdi:content-save-outline"
+    },
+    "list_scenes": {
+      "service": "mdi:format-list-bulleted"
+    },
+    "get_scene": {
+      "service": "mdi:file-document-outline"
+    },
+    "delete_scene": {
+      "service": "mdi:delete-outline"
+    },
+    "get_palette": {
+      "service": "mdi:palette-outline"
+    },
+    "set_colour": {
+      "service": "mdi:palette"
+    }
+  }
+}

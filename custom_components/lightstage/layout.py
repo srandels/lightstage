@@ -593,6 +593,7 @@ def set_light(
     doc: dict[str, Any],
     label: str | None = None,
     fixture: str | None = None,
+    new_label: str | None = None,
     **fields: Any,
 ) -> dict[str, Any]:
     """Move or describe a spot, or add one to a fixture.
@@ -600,7 +601,7 @@ def set_light(
     With `label` (a spot's label, or the entity at it) the spot is changed.
     With `fixture` and no `label` a new spot is added to the end of that
     fixture, and needs `at`. A field given as None is removed, except
-    `entity`, where None means no bulb is matched.
+    `entity`, where None means no bulb is matched. `new_label` renames it.
     """
     doc = copy.deepcopy(doc)
     if label is not None:
@@ -619,6 +620,8 @@ def set_light(
             light.pop(key, None)
         else:
             light[key] = value
+    if new_label is not None:
+        light["label"] = new_label
     return _checked(doc)
 
 

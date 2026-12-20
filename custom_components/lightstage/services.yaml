@@ -1,0 +1,364 @@
+# Written by scripts/sync_services.py from operations.py. Do not edit.
+get_layout: {}
+set_layout:
+  fields:
+    layout:
+      required: true
+      selector:
+        object: null
+describe_room:
+  fields:
+    room:
+      example: living
+      selector:
+        text: null
+find_lights:
+  fields:
+    where:
+      example: '{"room": "living", "role": "general"}'
+      selector:
+        object: null
+    near:
+      example: sofa
+      selector:
+        text: null
+draw_layout:
+  fields:
+    scene:
+      example: evening
+      selector:
+        object: null
+    step:
+      example: 0
+      selector:
+        number:
+          min: 0
+          mode: box
+unplaced_lights: {}
+set_room:
+  fields:
+    room:
+      required: true
+      example: study
+      selector:
+        text: null
+    floor:
+      example: ground
+      selector:
+        text: null
+    name:
+      example: Study
+      selector:
+        text: null
+    area:
+      selector:
+        text: null
+    outline:
+      example: '[[0, 0], [3, 0], [3, 3], [0, 3]]'
+      selector:
+        object: null
+    height:
+      example: 2.4
+      selector:
+        number:
+          min: 0.5
+          max: 20
+          step: 0.01
+          mode: box
+    clear:
+      example: '["switch"]'
+      selector:
+        object: null
+set_anchor:
+  fields:
+    anchor:
+      required: true
+      example: sofa
+      selector:
+        text: null
+    floor:
+      example: ground
+      selector:
+        text: null
+    at:
+      example: '[1.4, 3.2]'
+      selector:
+        object: null
+    room:
+      example: living
+      selector:
+        text: null
+    name:
+      selector:
+        text: null
+    estimated:
+      selector:
+        boolean: null
+    clear:
+      example: '["switch"]'
+      selector:
+        object: null
+set_fixture:
+  fields:
+    fixture:
+      required: true
+      example: chandelier
+      selector:
+        text: null
+    floor:
+      example: ground
+      selector:
+        text: null
+    room:
+      example: living
+      selector:
+        text: null
+    name:
+      selector:
+        text: null
+    shape:
+      selector:
+        select:
+          options:
+          - ring
+          - row
+          - grid
+          - single
+          - path
+    lights:
+      example: '[{"entity": null, "at": [2.6, 2.0, 2.1]}]'
+      selector:
+        object: null
+    group:
+      selector:
+        text: null
+    switch:
+      example: living_wall
+      selector:
+        text: null
+    role:
+      selector:
+        select:
+          options:
+          - task
+          - general
+          - ambient
+          - accent
+          - decorative
+    mount:
+      selector:
+        select:
+          options:
+          - ceiling
+          - wall
+          - table
+          - floor
+          - strip
+    beam:
+      selector:
+        select:
+          options:
+          - omni
+          - down
+          - up
+          - aimed
+    path:
+      selector:
+        object: null
+    entity:
+      selector:
+        text: null
+    clear:
+      example: '["switch"]'
+      selector:
+        object: null
+set_light:
+  fields:
+    label:
+      example: chandelier/3
+      selector:
+        text: null
+    fixture:
+      selector:
+        text: null
+    at:
+      example: '[2.6, 2.0, 2.1]'
+      selector:
+        object: null
+    entity:
+      selector:
+        text: null
+    new_label:
+      selector:
+        text: null
+    role:
+      selector:
+        select:
+          options:
+          - task
+          - general
+          - ambient
+          - accent
+          - decorative
+    mount:
+      selector:
+        select:
+          options:
+          - ceiling
+          - wall
+          - table
+          - floor
+          - strip
+    beam:
+      selector:
+        select:
+          options:
+          - omni
+          - down
+          - up
+          - aimed
+    estimated:
+      selector:
+        boolean: null
+    clear:
+      example: '["switch"]'
+      selector:
+        object: null
+remove:
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+          - room
+          - anchor
+          - fixture
+          - light
+    id:
+      required: true
+      selector:
+        text: null
+identify:
+  fields:
+    fixture:
+      example: chandelier
+      selector:
+        text: null
+    entities:
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    method:
+      selector:
+        select:
+          options:
+          - colour
+          - blink
+    seconds:
+      example: 180
+      selector:
+        number:
+          min: 5
+          max: 900
+          mode: box
+    times:
+      example: 3
+      selector:
+        number:
+          min: 1
+          max: 10
+          mode: box
+match_bulbs:
+  fields:
+    fixture:
+      required: true
+      example: chandelier
+      selector:
+        text: null
+    entities:
+      required: true
+      selector:
+        object: null
+check_scene:
+  fields:
+    scene:
+      required: true
+      example: evening
+      selector:
+        object: null
+scene_frames:
+  fields:
+    scene:
+      required: true
+      example: evening
+      selector:
+        object: null
+play_scene:
+  fields:
+    scene:
+      required: true
+      example: evening
+      selector:
+        object: null
+    once:
+      selector:
+        boolean: null
+stop:
+  fields:
+    restore:
+      selector:
+        boolean: null
+status: {}
+save_scene:
+  fields:
+    scene:
+      required: true
+      example: evening
+      selector:
+        object: null
+    scene_id:
+      example: evening
+      selector:
+        text: null
+list_scenes: {}
+get_scene:
+  fields:
+    scene_id:
+      required: true
+      example: evening
+      selector:
+        text: null
+delete_scene:
+  fields:
+    scene_id:
+      required: true
+      example: evening
+      selector:
+        text: null
+get_palette: {}
+set_colour:
+  fields:
+    name:
+      required: true
+      example: amber
+      selector:
+        text: null
+    hs:
+      example: '[28, 100]'
+      selector:
+        object: null
+    kelvin:
+      example: 2700
+      selector:
+        number:
+          min: 1000
+          max: 10000
+          mode: box
+    note:
+      selector:
+        text: null
+    remove:
+      selector:
+        boolean: null
