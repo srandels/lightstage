@@ -33,14 +33,15 @@ layers:
 ## Status
 
 **Stage 1 of 4 is built: the core. Stage 2, the panel, is under way.** There
-is no release yet. The panel shows the plan and the scenes and can check,
-preview, play and save them; changing the layout still goes through Home
-Assistant's actions or an AI agent.
+is no release yet. The panel shows the plan and the scenes, can check, preview,
+play and save scenes, and can move, add, describe and remove lights and
+anchors. Rooms are still drawn through Home Assistant's actions or by an AI
+agent.
 
 | | |
 |---|---|
 | Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a made-up example house with simulated lights |
-| Not built yet | The rest of the panel: moving and adding lights, drawing rooms over a plan image, matching bulbs by tapping. Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
+| Not built yet | The rest of the panel: drawing rooms over a plan image, matching bulbs by tapping. Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
 | Tried on | Simulated lights only, in tests and in a local Home Assistant 2026.12. The player's manners come from a private predecessor that ran on real Zigbee bulbs, but this code has not yet driven real ones. Treat it as early |
 
 The plan is in [`docs/design.md`](docs/design.md).
@@ -61,6 +62,8 @@ place for now.
    with every light on it. Pick a scene to see it on the plan, step by step,
    without touching a light; **Play on the lights** puts it on the simulated
    lights, and the plan then shows them as they are. **Stop** puts them back.
+   **Edit layout** lets you drag lights about, add one, and say what kind of
+   light each is; **Undo** takes the last change back.
 
 The same things, and everything the panel cannot do yet, are actions:
 

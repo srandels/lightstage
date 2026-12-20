@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { centre, floorBounds, inkOn, liveLook, pan, shortLabel, toFloor, zoomAt } from "../src/plan";
+import {
+  centre,
+  floorBounds,
+  idFrom,
+  inkOn,
+  inside,
+  liveLook,
+  pan,
+  roomAt,
+  shifted,
+  shortLabel,
+  toFloor,
+  zoomAt,
+} from "../src/plan";
 import type { Floor, Spot } from "../src/types";
 
 const close = (actual: number, wanted: number) =>
@@ -117,5 +130,25 @@ describe("inkOn and centre", () => {
   });
   it("finds the middle of a room", () => {
     assert.deepEqual(centre([[0, 0], [4, 0], [4, 2], [0, 2]]), { x: 2, y: 1 });
+  });
+});
+
+describe("editing", () => {
+  it("moves a point to the centimetre and keeps its height", () => {
+    assert.deepEqual(shifted([1.2, 3.0, 2.0], 0.234, -0.1), [1.43, 2.9, 2.0]);
+    assert.deepEqual(shifted([1, 1], 0.004, 0.006), [1, 1.01]);
+  });
+  it("knows which room a point is in", () => {
+    const l = [[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]];
+    assert.ok(inside(1, 3, l));
+    assert.ok(!inside(3, 3, l));
+    assert.equal(roomAt(floor, 2, 2), "living");
+    assert.equal(roomAt(floor, 9, 9), undefined);
+    assert.equal(roomAt(undefined, 0, 0), undefined);
+  });
+  it("makes an ID from a name", () => {
+    assert.equal(idFrom("Floor lamp"), "floor_lamp");
+    assert.equal(idFrom("  Café  n°2! "), "cafe_n_2");
+    assert.equal(idFrom("???"), "");
   });
 });

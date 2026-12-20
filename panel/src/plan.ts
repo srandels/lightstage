@@ -150,3 +150,46 @@ export function centre(outline: number[][]): { x: number; y: number } {
     y: outline.reduce((sum, p) => sum + p[1], 0) / n,
   };
 }
+
+// ---- Editing ----------------------------------------------------------------
+
+/** Positions are kept to the centimetre. */
+export function tidy(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** A point moved by a distance, keeping its height if it has one. */
+export function shifted(point: number[], dx: number, dy: number): number[] {
+  return [tidy(point[0] + dx), tidy(point[1] + dy), ...point.slice(2)];
+}
+
+/** Whether a point is inside an outline. */
+export function inside(x: number, y: number, outline: number[][]): boolean {
+  let within = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [xi, yi] = outline[i];
+    const [xj, yj] = outline[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) within = !within;
+  }
+  return within;
+}
+
+/** The room a point is in, if any. */
+export function roomAt(floor: Floor | undefined, x: number, y: number): string | undefined {
+  return (floor?.rooms ?? []).find((room) => room.outline && inside(x, y, room.outline))?.id;
+}
+
+/** An ID from a name: `Floor lamp` is `floor_lamp`. */
+export function idFrom(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/** The middle of some points. */
+export function middle(points: number[][]): { x: number; y: number } {
+  return centre(points);
+}

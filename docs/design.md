@@ -279,6 +279,12 @@ and works the same at a desk.
 - **The plan shows one of two things, and says which:** the lights as they
   are now, or a step of a scene with no light touched. Playing is always a
   separate, explicit button.
+- **Editing is a mode**, so that nothing moves by accident. In it, a light,
+  an anchor or a whole fixture (by its name) is dragged; a tap opens a form
+  for the bulb, label, height, role and wall switch. Each change is one or
+  two operations, checked and saved at once, and Undo puts the previous
+  layout back. Something placed by a tap is marked `estimated`; dragging
+  does not change that mark, which the person sets.
 - **Scenes are written as text** in the panel, with the check and the
   preview updating as you type. A scene editor with controls is not planned
   for this stage: the format is small, and an agent writes it well.

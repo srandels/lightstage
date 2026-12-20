@@ -10,8 +10,26 @@ export interface Room {
 
 export interface Anchor {
   id: string;
+  name?: string;
+  estimated?: boolean;
   at: number[];
   room?: string;
+}
+
+export interface LightEntry {
+  entity?: string | null;
+  at?: number[];
+  label?: string;
+  estimated?: boolean;
+  [key: string]: unknown;
+}
+
+export interface Unplaced {
+  entity: string;
+  name: string;
+  area: string | null;
+  colour: boolean;
+  is_group: boolean;
 }
 
 export interface Fixture {
@@ -23,7 +41,10 @@ export interface Fixture {
   group?: string;
   switch?: string;
   role?: string;
-  lights?: unknown[];
+  mount?: string;
+  beam?: string;
+  entity?: string | null;
+  lights?: LightEntry[];
 }
 
 export interface Floor {
