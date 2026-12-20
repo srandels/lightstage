@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Lightstage",
+        "description": "Lightstage keeps a map of where your lights are and uses it to design and run light scenes by place. You build the map afterwards, with the Lightstage actions or with an AI agent.",
+        "data": {
+          "example_house": "Add the example house"
+        },
+        "data_description": {
+          "example_house": "A made-up home with simulated lights, a layout and three scenes, to try Lightstage with no hardware. Leave this off for a real home."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Lightstage is already set up. It keeps one layout for the home."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lightstage options",
+        "data": {
+          "commands_per_second": "Commands a second"
+        },
+        "data_description": {
+          "commands_per_second": "The most light commands Lightstage sends each second to one network. Lower this if a Zigbee network drops commands; a scene too fast for it is refused when checked."
+        }
+      }
+    }
+  }
+}
