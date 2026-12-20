@@ -9,8 +9,8 @@ around the chandelier. It works with any light Home Assistant can control, and
 it is built so that an AI agent can set it up and design with it as easily as
 a person can.
 
-**Status: design stage. There is nothing to install yet.** The design is in
-[`docs/design.md`](docs/design.md) once its pull request is merged.
+**Status: design stage. There is nothing to install yet.** The plan is in
+[`docs/design.md`](docs/design.md).
 
 ## Contributing
 
