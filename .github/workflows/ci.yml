@@ -21,6 +21,19 @@ jobs:
           for f in LICENSE README.md CONTRIBUTING.md SECURITY.md .github/CODEOWNERS; do
             test -s "$f" || { echo "missing $f"; exit 1; }
           done
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - name: Install test tools
+        run: pip install -r requirements_test.txt
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests
+        run: pytest -q
       - name: No private home data
         run: |
           # A layout is a floor plan. Only the made-up example may be committed.

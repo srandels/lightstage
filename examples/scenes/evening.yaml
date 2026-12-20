@@ -1,0 +1,27 @@
+# A still scene with one of each kind of aiming. Read it top to bottom: a
+# later layer repaints an earlier one.
+version: 1
+name: Evening
+description: Warm downstairs, a little colour in the chandelier, task lights left alone.
+icon: mdi:weather-sunset
+fade: 4
+level: 40%
+layers:
+  # Whites across both rooms, coolest at the window, warmest furthest from it.
+  - where: {room: [living, kitchen], role: general}
+    order: {from: window}
+    gradient: [soft_white, candle]
+  # Around the ring, two colours in turn.
+  - where: {fixture: chandelier}
+    order: ring
+    pattern: [amber, rose]
+  - where: {fixture: tv_strip}
+    colour: dusk_blue
+    level: 25%
+  # The two lights nearest the sofa, a little brighter.
+  - where: {nearest: {to: sofa, count: 2}}
+    colour: warm_white
+    level: 60%
+  # Never touched by this scene, whatever the layers above said.
+  - where: {role: task}
+    leave: true

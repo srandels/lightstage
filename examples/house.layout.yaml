@@ -1,0 +1,124 @@
+# The example house. It is made up: no real home looks like this.
+#
+# Two floors, seven rooms' worth of ideas in four rooms, and one of each thing
+# the layout format can say. Distances are metres. On each floor x runs left
+# to right and y top to bottom on the drawing; z is height above that floor.
+#
+# The lights are the simulated ones in simulated-lights.yaml, which Lightstage
+# can create for you so that this house can be tried with no hardware.
+version: 1
+floors:
+  - id: ground
+    accuracy: 0.1
+    rooms:
+      - id: living
+        area: living_room
+        height: 2.6
+        outline: [[0, 0], [5.2, 0], [5.2, 4.1], [0, 4.1]]
+      - id: kitchen
+        area: kitchen
+        height: 2.6
+        outline: [[5.2, 0], [8.6, 0], [8.6, 4.1], [5.2, 4.1]]
+      - id: hall
+        height: 2.4
+        outline: [[0, 4.1], [8.6, 4.1], [8.6, 5.5], [0, 5.5]]
+    anchors:
+      - {id: sofa, at: [1.4, 3.2], room: living}
+      - {id: tv, at: [4.9, 2.0], room: living}
+      - {id: window, at: [2.6, 0], room: living}
+      - {id: island, at: [6.9, 2.2], room: kitchen}
+      - {id: front_door, at: [0.3, 4.8], room: hall}
+    fixtures:
+      # Six colour bulbs in a ring, listed in order around it. One wall
+      # switch cuts power to all of them, and one group entity switches all.
+      - id: chandelier
+        room: living
+        shape: ring
+        role: decorative
+        group: light.example_chandelier
+        switch: living_wall
+        lights:
+          - {entity: light.example_chandelier_1, at: [2.95, 2.0, 2.0]}
+          - {entity: light.example_chandelier_2, at: [2.78, 2.3, 2.0]}
+          - {entity: light.example_chandelier_3, at: [2.42, 2.3, 2.0]}
+          - {entity: light.example_chandelier_4, at: [2.25, 2.0, 2.0]}
+          - {entity: light.example_chandelier_5, at: [2.42, 1.7, 2.0]}
+          - {entity: light.example_chandelier_6, at: [2.78, 1.7, 2.0]}
+      # Recessed lights that can only do white. No z: they are in the ceiling.
+      - id: living_cans
+        room: living
+        shape: grid
+        beam: down
+        lights:
+          - {entity: light.example_living_can_1, at: [1.2, 1.0]}
+          - {entity: light.example_living_can_2, at: [4.0, 1.0]}
+          - {entity: light.example_living_can_3, at: [1.2, 3.1]}
+          - {entity: light.example_living_can_4, at: [4.0, 3.1]}
+      - id: reading_lamp
+        room: living
+        lights:
+          - entity: light.example_reading_lamp
+            at: [0.6, 3.5, 1.4]
+            role: task
+            mount: floor
+            beam: down
+      # A strip behind the TV: one entity along a line.
+      - id: tv_strip
+        room: living
+        shape: path
+        role: ambient
+        mount: strip
+        entity: light.example_tv_strip
+        path: [[5.1, 1.4, 0.9], [5.1, 2.0, 0.9], [5.1, 2.6, 0.9]]
+      - id: kitchen_cans
+        room: kitchen
+        shape: row
+        beam: down
+        switch: kitchen_wall
+        lights:
+          - {entity: light.example_kitchen_can_1, at: [5.9, 1.0]}
+          - {entity: light.example_kitchen_can_2, at: [6.6, 1.0]}
+          - {entity: light.example_kitchen_can_3, at: [7.3, 1.0]}
+          - {entity: light.example_kitchen_can_4, at: [8.0, 1.0]}
+      # Pendants hang too thin to scan: their height came from a tape
+      # measure, and the third was placed by eye and has no bulb matched yet.
+      - id: island_pendants
+        room: kitchen
+        shape: row
+        role: task
+        beam: down
+        switch: kitchen_wall
+        lights:
+          - {entity: light.example_island_pendant_1, at: [6.3, 2.2, 1.6]}
+          - {entity: light.example_island_pendant_2, at: [6.9, 2.2, 1.6]}
+          - {entity: null, at: [7.5, 2.2, 1.6], estimated: true}
+      # Dims, but has no colour or white range.
+      - id: hall_light
+        room: hall
+        lights:
+          - {entity: light.example_hall_light, at: [4.3, 4.8]}
+  - id: upper
+    rooms:
+      - id: bedroom
+        area: bedroom
+        height: 2.4
+        outline: [[0, 0], [4.0, 0], [4.0, 3.6], [0, 3.6]]
+    anchors:
+      - {id: bed, at: [2.0, 2.6], room: bedroom}
+    fixtures:
+      - id: bedroom_ceiling
+        room: bedroom
+        lights:
+          - {entity: light.example_bedroom_ceiling, at: [2.0, 1.8]}
+      - id: bedside_left
+        room: bedroom
+        role: ambient
+        mount: table
+        lights:
+          - {entity: light.example_bedside_left, at: [1.0, 3.3]}
+      - id: bedside_right
+        room: bedroom
+        role: ambient
+        mount: table
+        lights:
+          - {entity: light.example_bedside_right, at: [3.0, 3.3]}
