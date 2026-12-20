@@ -1,7 +1,7 @@
 # Lightstage design
 
-Status: proposal. Nothing here is built yet. Comments on the pull request or
-in issues are welcome.
+Status: stage 1 (the core) is built; stages 2 to 4 are a plan. Comments in
+issues are welcome.
 
 ## What it is
 
@@ -205,18 +205,30 @@ a step costs against what the network can carry.
 The compiler turns scene plus layout into frames: for each step, what each
 light should be. The player sends frames through back-ends.
 
-- **Generic back-end.** Ordinary `light.turn_on` calls. It merges lights that
-  get the same paint into existing groups where it can, keeps to a command
-  budget per network, skips a late frame and never queues it, and retries
-  bulbs that did not answer.
+- **Generic back-end.** Ordinary `light.turn_on` calls. Lights that get the
+  same paint share one command, and a fixture whose lights all get the same
+  paint is addressed through its `group`. It keeps to a command budget per
+  network (a network is the integration a light comes from; the budget is an
+  option, four commands a second unless changed), skips a late frame and
+  never queues it, and retries bulbs that did not answer.
 - **Later back-ends**, chosen per light when available: Hue entertainment
   streaming, WLED, ESPHome. They exist to make motion smoother, and a scene
   must still play without them.
 - **Manners.** Starting a scene records what the lights were; stopping puts
-  them back unless told to hold. A scene stops when its lights are switched
-  off by someone. Lights no layer mentions are not touched. Integrations that
-  repaint lights on a schedule (such as Adaptive Lighting) are detected and
-  asked to stand aside for the lights in play.
+  them back unless told to hold. A scene stops when one of its lights is
+  switched off by someone, and then nothing is put back or turned on again:
+  the person wanted it off. A moving scene whose time is up (`lasts`) leaves
+  the lights as they are, because putting back what was there hours earlier
+  could mean bright lights in the night. Lights no layer mentions are not
+  touched. Integrations that repaint lights on a schedule (such as Adaptive
+  Lighting) are detected and asked to stand aside for the lights in play, and
+  are given them back afterwards.
+- **What real bulbs taught.** A bulb sometimes does not answer, most often
+  when a scene starts from bright lights: the first frame is painted twice,
+  what the lights report is compared with what was asked, and a command that
+  fails is repeated. A light that is dark comes on already in the scene's
+  colour, and only then is Adaptive Lighting told to leave it, because it
+  can only be told about a light that is on.
 
 A saved scene appears as a Home Assistant scene entity, so automations, voice
 assistants and other apps can start it.
@@ -232,12 +244,15 @@ The same operations back the panel and the agent tools:
 - identify bulbs: paint a fixture's bulbs each a different colour, or blink
   one, so a person can say which is where;
 - check a scene and read its frames as a table;
-- render a preview image of a scene on the plan;
+- draw one step of a scene on the plan, as a picture;
 - play, stop, save.
 
 They are registered as Home Assistant actions and as an AI tool set, so they
 reach Assist conversation agents and Home Assistant's built-in MCP server
-without a separate server. The repository also carries a skill: the written
+without a separate server. Each is defined once, in one list, and the
+actions, the tools and their descriptions are all made from it. Both are for
+administrators; a saved scene is an ordinary scene entity that anyone in the
+home can turn on. The repository also carries a skill: the written
 method for setting up a home and designing a scene with a person in the room,
 including what is only learned by looking (blues read dimmer than reds; late
 at night, dim).

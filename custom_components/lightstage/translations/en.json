@@ -28,5 +28,417 @@
         }
       }
     }
+  },
+  "services": {
+    "get_layout": {
+      "name": "Read the layout",
+      "description": "Read the whole layout: every floor, room, anchor, fixture and light spot, in metres. Touches no light."
+    },
+    "set_layout": {
+      "name": "Replace the layout",
+      "description": "Replace the whole layout with a new document, for instance one made from a scan or written by hand. Refused, with the reasons, if it is not sound. Touches no light.",
+      "fields": {
+        "layout": {
+          "name": "Layout",
+          "description": "The layout document: a mapping, or the same as YAML text."
+        }
+      }
+    },
+    "describe_room": {
+      "name": "Describe a room",
+      "description": "A room in a few lines: its size, anchors, fixtures and every light spot with its position. With no room, one line for each room in the home. Touches no light.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "The room's ID."
+        }
+      }
+    },
+    "find_lights": {
+      "name": "Find lights",
+      "description": "Find lights by place and character, the same way a scene selects them, and optionally sorted by distance from an anchor: what is near the sofa. Touches no light.",
+      "fields": {
+        "where": {
+          "name": "Where",
+          "description": "Which lights, in the scene format's `where`: room, floor, fixture, role, mount, beam, x_min, x_max, y_min, y_max, above, below, nearest, within, except. Leave out for all lights."
+        },
+        "near": {
+          "name": "Near",
+          "description": "An anchor's ID. The lights on its floor are sorted nearest first, each with its distance in metres."
+        }
+      }
+    },
+    "draw_layout": {
+      "name": "Draw the layout",
+      "description": "The layout as an SVG drawing with a label on every light spot, for a person to look at and answer against. With a scene, the drawing shows one step of it in colour. Touches no light.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "A scene to show on the plan: a mapping, YAML text, or a saved scene's ID."
+        },
+        "step": {
+          "name": "Step",
+          "description": "Which step of the scene to show."
+        }
+      }
+    },
+    "unplaced_lights": {
+      "name": "List lights not in the layout",
+      "description": "Every light Home Assistant has that is at no spot in the layout yet, with its area and whether it can show colour. Touches no light."
+    },
+    "set_room": {
+      "name": "Add or change a room",
+      "description": "Add a room, or change one: its outline, ceiling height, or Home Assistant area. Touches no light.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "The room's ID."
+        },
+        "floor": {
+          "name": "Floor",
+          "description": "The floor's ID. Needed only for something new when the home has more than one floor."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What people call it."
+        },
+        "area": {
+          "name": "Area",
+          "description": "The Home Assistant area ID it matches."
+        },
+        "outline": {
+          "name": "Outline",
+          "description": "Its corners in order, each [x, y] in metres."
+        },
+        "height": {
+          "name": "Height",
+          "description": "Ceiling height in metres."
+        },
+        "clear": {
+          "name": "Clear",
+          "description": "Names of fields to remove from it."
+        }
+      }
+    },
+    "set_anchor": {
+      "name": "Add or move an anchor",
+      "description": "Add an anchor, a named place scenes can aim at such as the sofa or the TV, or move one. Touches no light.",
+      "fields": {
+        "anchor": {
+          "name": "Anchor",
+          "description": "The anchor's ID."
+        },
+        "floor": {
+          "name": "Floor",
+          "description": "The floor's ID. Needed only for something new when the home has more than one floor."
+        },
+        "at": {
+          "name": "At",
+          "description": "Where it is: [x, y] in metres on its floor's plan."
+        },
+        "room": {
+          "name": "Room",
+          "description": "The room it is in."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What people call it."
+        },
+        "estimated": {
+          "name": "Estimated",
+          "description": "True if the position was not measured."
+        },
+        "clear": {
+          "name": "Clear",
+          "description": "Names of fields to remove from it."
+        }
+      }
+    },
+    "set_fixture": {
+      "name": "Add or change a fixture",
+      "description": "Add a fixture (one lamp, a ring, a row, a grid of lights, or a strip along a path), or change one. `lights` replaces all of its light spots; list them in physical order. A new spot has `entity: null` until its bulb is matched. Touches no light.",
+      "fields": {
+        "fixture": {
+          "name": "Fixture",
+          "description": "The fixture's ID."
+        },
+        "floor": {
+          "name": "Floor",
+          "description": "The floor's ID. Needed only for something new when the home has more than one floor."
+        },
+        "room": {
+          "name": "Room",
+          "description": "The room it is in."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What people call it."
+        },
+        "shape": {
+          "name": "Shape",
+          "description": "How its lights are arranged."
+        },
+        "lights": {
+          "name": "Lights",
+          "description": "Its light spots in physical order, each a mapping with `at` ([x, y] or [x, y, z] in metres) and `entity` (or null), and optionally label, role, mount, beam, estimated."
+        },
+        "group": {
+          "name": "Group",
+          "description": "The light entity that switches the whole fixture."
+        },
+        "switch": {
+          "name": "Switch",
+          "description": "A name for the wall switch that cuts its power. Fixtures with the same name share a switch."
+        },
+        "role": {
+          "name": "Role",
+          "description": "What the light is for."
+        },
+        "mount": {
+          "name": "Mount",
+          "description": "How it is mounted."
+        },
+        "beam": {
+          "name": "Beam",
+          "description": "Where its light goes."
+        },
+        "path": {
+          "name": "Path",
+          "description": "For shape `path`: the points the strip runs through."
+        },
+        "entity": {
+          "name": "Entity",
+          "description": "For shape `path`: the strip's light entity."
+        },
+        "clear": {
+          "name": "Clear",
+          "description": "Names of fields to remove from it."
+        }
+      }
+    },
+    "set_light": {
+      "name": "Add, move or describe a light",
+      "description": "Move or describe one light spot, named by its label or by the entity at it. Or, with `fixture` and no `label`, add a new spot to the end of that fixture. Touches no light.",
+      "fields": {
+        "label": {
+          "name": "Label",
+          "description": "The spot's label (as on the drawing), or the entity at it."
+        },
+        "fixture": {
+          "name": "Fixture",
+          "description": "To add a new spot: the fixture to add it to."
+        },
+        "at": {
+          "name": "At",
+          "description": "Where it is: [x, y] or [x, y, z] in metres."
+        },
+        "entity": {
+          "name": "Entity",
+          "description": "The light entity at this spot, or null if none is matched."
+        },
+        "new_label": {
+          "name": "New label",
+          "description": "A new label for the spot."
+        },
+        "role": {
+          "name": "Role",
+          "description": "What the light is for."
+        },
+        "mount": {
+          "name": "Mount",
+          "description": "How it is mounted."
+        },
+        "beam": {
+          "name": "Beam",
+          "description": "Where its light goes."
+        },
+        "estimated": {
+          "name": "Estimated",
+          "description": "True if the position was not measured."
+        },
+        "clear": {
+          "name": "Clear",
+          "description": "Names of fields to remove from it."
+        }
+      }
+    },
+    "remove": {
+      "name": "Remove from the layout",
+      "description": "Remove a room, anchor, fixture or light spot from the layout. A room that still has fixtures in it cannot be removed. Touches no light.",
+      "fields": {
+        "kind": {
+          "name": "Kind",
+          "description": "What to remove."
+        },
+        "id": {
+          "name": "Id",
+          "description": "Its ID, or for a light its label."
+        }
+      }
+    },
+    "identify": {
+      "name": "Identify bulbs",
+      "description": "TURNS LIGHTS ON. Find out which bulb is at which spot. By colour (the default): the given bulbs, or a fixture's bulbs and the unplaced lights in its room's area, each show a different colour at once, and a person reads the colours off in order. By blink: one bulb blinks. The lights are put back afterwards. Only call this when the person is in the room and expecting it.",
+      "fields": {
+        "fixture": {
+          "name": "Fixture",
+          "description": "The fixture whose bulbs to identify."
+        },
+        "entities": {
+          "name": "Entities",
+          "description": "Or: exactly these light entities."
+        },
+        "method": {
+          "name": "Method",
+          "description": "`colour` for all at once, `blink` for one white-only bulb."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "How long the colours stay before the lights are put back."
+        },
+        "times": {
+          "name": "Times",
+          "description": "How many times to blink."
+        }
+      }
+    },
+    "match_bulbs": {
+      "name": "Match bulbs to a fixture's spots",
+      "description": "Say which bulb is at each spot of a fixture, in the fixture's physical order, as a person read them off. Ends an identification and puts those lights back as they were.",
+      "fields": {
+        "fixture": {
+          "name": "Fixture",
+          "description": "The fixture's ID."
+        },
+        "entities": {
+          "name": "Entities",
+          "description": "One light entity for each spot, in order. Null leaves a spot waiting."
+        }
+      }
+    },
+    "check_scene": {
+      "name": "Check a scene",
+      "description": "Check a scene: problems that stop it from playing, which lights each layer selects, spots still waiting for a bulb, what these lights cannot do and what they get instead, and what each step costs the network. Touches no light.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "The scene: a mapping in the scene format, the same as YAML text, or the ID of a saved scene."
+        }
+      }
+    },
+    "scene_frames": {
+      "name": "Read a scene's frames",
+      "description": "Every step of a scene as a table to read, and as data: what each light is set to. Touches no light.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "The scene: a mapping in the scene format, the same as YAML text, or the ID of a saved scene."
+        }
+      }
+    },
+    "play_scene": {
+      "name": "Play a scene",
+      "description": "TURNS LIGHTS ON. Put a scene on the real lights. It records what the lights were first, so that stop can put them back. A moving scene keeps running until stopped, until one of its lights is switched off, or until its time is up. A scene with problems is refused. Only call this when asked to.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "The scene: a mapping in the scene format, the same as YAML text, or the ID of a saved scene."
+        },
+        "once": {
+          "name": "Once",
+          "description": "Set the first step only, even if the scene moves."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stop the scene",
+      "description": "Stop what is playing and put the lights back as they were before it started. With `restore: false` the lights are left as the scene set them.",
+      "fields": {
+        "restore": {
+          "name": "Restore",
+          "description": "Put the lights back as they were (default true)."
+        }
+      }
+    },
+    "status": {
+      "name": "What is playing",
+      "description": "What is playing now, which step it is on, and why the last scene stopped. Touches no light."
+    },
+    "save_scene": {
+      "name": "Save a scene",
+      "description": "Keep a scene. It becomes a Home Assistant scene entity, so automations, voice assistants and other apps can turn it on. A scene with problems is refused. Touches no light.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "The scene: a mapping in the scene format, the same as YAML text, or the ID of a saved scene."
+        },
+        "scene_id": {
+          "name": "Scene id",
+          "description": "An ID to save it under. Made from its name when left out."
+        }
+      }
+    },
+    "list_scenes": {
+      "name": "List saved scenes",
+      "description": "The saved scenes. Touches no light."
+    },
+    "get_scene": {
+      "name": "Read a saved scene",
+      "description": "A saved scene, as it was written. Touches no light.",
+      "fields": {
+        "scene_id": {
+          "name": "Scene id",
+          "description": "The saved scene's ID."
+        }
+      }
+    },
+    "delete_scene": {
+      "name": "Delete a saved scene",
+      "description": "Forget a saved scene and remove its scene entity. Touches no light.",
+      "fields": {
+        "scene_id": {
+          "name": "Scene id",
+          "description": "The saved scene's ID."
+        }
+      }
+    },
+    "get_palette": {
+      "name": "Read the palette",
+      "description": "The home's named colours, with notes on what was learned about them. Touches no light."
+    },
+    "set_colour": {
+      "name": "Add or change a colour",
+      "description": "Add a colour to the palette, change one, or remove one. A colour belongs in the palette once it has been seen in the room and judged right; say what was learned in `note`. Touches no light.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The colour's name."
+        },
+        "hs": {
+          "name": "Hs",
+          "description": "Hue (0 to 360) and saturation (0 to 100)."
+        },
+        "kelvin": {
+          "name": "Kelvin",
+          "description": "For a white: its colour temperature."
+        },
+        "note": {
+          "name": "Note",
+          "description": "What was learned about it by eye."
+        },
+        "remove": {
+          "name": "Remove",
+          "description": "True to remove the colour."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_set_up": {
+      "message": "Lightstage is not set up yet."
+    },
+    "refused": {
+      "message": "{reason}"
+    }
   }
 }
