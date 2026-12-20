@@ -4,10 +4,17 @@
 import { LitElement, css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { Api, reason } from "./api";
-import { liveLook } from "./plan";
+import { keyed } from "lit/directives/keyed.js";
+import { idFrom, liveLook, roomAt, shifted, tidy } from "./plan";
 import type { Look } from "./plan";
 import "./plan-view";
-import type { Hass, Home, Preview, Spot } from "./types";
+import type { PlanView } from "./plan-view";
+import type { Fixture, Hass, Home, LayoutDoc, Preview, Spot, Unplaced } from "./types";
+
+const ROLES = ["task", "general", "ambient", "accent", "decorative"];
+const MOUNTS = ["ceiling", "wall", "table", "floor", "strip"];
+const BEAMS = ["omni", "down", "up", "aimed"];
+const UNDO_STEPS = 30;
 
 const NEW_SCENE = `version: 1
 name: New scene
@@ -38,6 +45,16 @@ export class LightstagePanel extends LitElement {
   @state() private running = false;
   @state() private busy = false;
   @state() private toast?: { text: string; bad: boolean };
+  /** Whether the layout can be changed: drag, add, describe, remove. */
+  @state() private editing_layout = false;
+  @state() private selectedAnchor: string | null = null;
+  /** What the next tap on the plan adds. */
+  @state() private adding: { kind: "light" | "anchor" | "spot"; fixture?: string } | null = null;
+  /** Where the tap landed, while the new thing is being named. */
+  @state() private naming: { kind: "light" | "anchor"; x: number; y: number } | null = null;
+  @state() private undo: LayoutDoc[] = [];
+  @state() private unplaced: Unplaced[] = [];
+  private lastOwnEdit = 0;
 
   private _hass?: Hass;
   private api = new Api(() => this._hass!);
@@ -120,9 +137,12 @@ export class LightstagePanel extends LitElement {
       });
       return;
     }
+    // Somebody else changed the layout: this panel's undo no longer applies.
+    if (what === "layout" && performance.now() - this.lastOwnEdit > 2000) this.undo = [];
     window.clearTimeout(this.reloadTimer);
     this.reloadTimer = window.setTimeout(async () => {
       await this.load();
+      if (what === "layout" && this.editing_layout) void this.loadUnplaced();
       if (this.sceneId && !this.home?.scenes.some((s) => s.scene_id === this.sceneId)) {
         this.closeScene();
       } else if (this.sceneId !== null) {
@@ -297,6 +317,279 @@ export class LightstagePanel extends LitElement {
     }
   }
 
+  // ---- Changing the layout --------------------------------------------------
+
+  private get plan(): PlanView | null {
+    return this.renderRoot.querySelector("ls-plan");
+  }
+
+  private fixture(id: string): Fixture | undefined {
+    for (const floor of this.home?.layout.floors ?? []) {
+      const found = (floor.fixtures ?? []).find((fixture) => fixture.id === id);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  private async loadUnplaced(): Promise<void> {
+    try {
+      this.unplaced = (await this.api.run<{ lights: Unplaced[] }>("unplaced_lights")).lights;
+    } catch {
+      this.unplaced = [];
+    }
+  }
+
+  private toggleEditing(): void {
+    this.editing_layout = !this.editing_layout;
+    this.adding = null;
+    this.naming = null;
+    this.selectedAnchor = null;
+    if (this.editing_layout) void this.loadUnplaced();
+  }
+
+  /** Make one change to the layout, which Undo can take back. */
+  private async change(steps: () => Promise<void>): Promise<boolean> {
+    const before = structuredClone(this.home!.layout);
+    this.busy = true;
+    this.lastOwnEdit = performance.now();
+    try {
+      await steps();
+      this.undo = [...this.undo.slice(-(UNDO_STEPS - 1)), before];
+      return true;
+    } catch (error) {
+      this.say(reason(error), true);
+      this.plan?.settle();
+      return false;
+    } finally {
+      this.lastOwnEdit = performance.now();
+      this.busy = false;
+      await this.load();
+    }
+  }
+
+  private async undoLast(): Promise<void> {
+    const before = this.undo[this.undo.length - 1];
+    if (!before) return;
+    this.busy = true;
+    this.lastOwnEdit = performance.now();
+    try {
+      await this.api.run("set_layout", { layout: before });
+      this.undo = this.undo.slice(0, -1);
+    } catch (error) {
+      this.say(reason(error), true);
+    } finally {
+      this.lastOwnEdit = performance.now();
+      this.busy = false;
+      await this.load();
+    }
+  }
+
+  private onMoved(event: CustomEvent): void {
+    const { kind, id, dx, dy } = event.detail as {
+      kind: "light" | "anchor" | "fixture";
+      id: string;
+      dx: number;
+      dy: number;
+    };
+    const floor = this.home!.layout.floors.find((f) => f.id === this.floorId);
+    void this.change(async () => {
+      if (kind === "anchor") {
+        const anchor = (floor?.anchors ?? []).find((a) => a.id === id);
+        if (!anchor) return;
+        const at = shifted(anchor.at, dx, dy);
+        const data: Record<string, unknown> = { anchor: id, at };
+        const room = roomAt(floor, at[0], at[1]);
+        if (room) data.room = room;
+        await this.api.run("set_anchor", data);
+        return;
+      }
+      const spot = this.home!.spots.find((s) => s.label === id);
+      const fixtureId = kind === "fixture" ? id : spot?.fixture;
+      const fixture = fixtureId ? this.fixture(fixtureId) : undefined;
+      if (!fixture) return;
+      const whole = kind === "fixture" || fixture.shape === "path";
+      if (!whole) {
+        // One light: found by its place in the fixture, to keep whether it
+        // has a height of its own.
+        const mine = this.home!.spots.filter((s) => s.fixture === fixture.id);
+        const entry = (fixture.lights ?? [])[mine.findIndex((s) => s.label === id)];
+        const at = shifted(entry?.at ?? spot!.at, dx, dy);
+        await this.api.run("set_light", { label: id, at });
+      }
+      const data: Record<string, unknown> = { fixture: fixture.id };
+      if (whole && fixture.path) data.path = fixture.path.map((p) => shifted(p, dx, dy));
+      if (whole && fixture.lights) {
+        data.lights = fixture.lights.map((light) =>
+          light.at ? { ...light, at: shifted(light.at, dx, dy) } : light,
+        );
+      }
+      // A fixture belongs to the room its lights are in.
+      const points = whole
+        ? ((data.lights as { at?: number[] }[] | undefined)?.map((l) => l.at ?? []) ??
+          (data.path as number[][] | undefined) ??
+          [])
+        : this.home!.spots
+            .filter((s) => s.fixture === fixture.id)
+            .map((s) => (s.label === id ? shifted(s.at, dx, dy) : s.at));
+      const usable = points.filter((p) => p.length >= 2);
+      if (usable.length) {
+        const x = usable.reduce((sum, p) => sum + p[0], 0) / usable.length;
+        const y = usable.reduce((sum, p) => sum + p[1], 0) / usable.length;
+        const room = roomAt(floor, x, y);
+        if (room && room !== fixture.room) data.room = room;
+      }
+      if (Object.keys(data).length > 1) await this.api.run("set_fixture", data);
+    });
+  }
+
+  private onPlanTap(event: CustomEvent): void {
+    const { label, x, y } = event.detail as { label: string | null; x: number; y: number };
+    this.selectedAnchor = null;
+    if (this.adding && label === null) {
+      const adding = this.adding;
+      this.adding = null;
+      if (adding.kind === "spot") {
+        void this.change(async () => {
+          await this.api.run("set_light", {
+            fixture: adding.fixture,
+            at: [tidy(x), tidy(y)],
+            estimated: true,
+          });
+        });
+      } else {
+        this.naming = { kind: adding.kind, x: tidy(x), y: tidy(y) };
+      }
+      return;
+    }
+    this.selected = label;
+  }
+
+  private async addNamed(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const naming = this.naming;
+    if (!naming) return;
+    const name = String(new FormData(event.target as HTMLFormElement).get("name") ?? "").trim();
+    const id = idFrom(name);
+    if (!id) {
+      this.say("Give it a name with at least one letter or digit.", true);
+      return;
+    }
+    const floor = this.home!.layout.floors.find((f) => f.id === this.floorId);
+    const room = roomAt(floor, naming.x, naming.y);
+    const taken =
+      naming.kind === "light"
+        ? !!this.fixture(id)
+        : this.home!.layout.floors.some((f) => (f.anchors ?? []).some((a) => a.id === id));
+    if (taken) {
+      this.say(`There is already ${naming.kind === "light" ? "a fixture" : "an anchor"} called ${id}.`, true);
+      return;
+    }
+    const done = await this.change(async () => {
+      const data: Record<string, unknown> = { floor: this.floorId };
+      if (room) data.room = room;
+      if (name !== id) data.name = name;
+      if (naming.kind === "light") {
+        // Placed by a tap, not a tape measure: marked as estimated.
+        await this.api.run("set_fixture", {
+          ...data,
+          fixture: id,
+          lights: [{ entity: null, at: [naming.x, naming.y], estimated: true }],
+        });
+      } else {
+        await this.api.run("set_anchor", {
+          ...data,
+          anchor: id,
+          at: [naming.x, naming.y],
+          estimated: true,
+        });
+      }
+    });
+    if (done) {
+      this.naming = null;
+      if (naming.kind === "light") this.selected = id;
+    }
+  }
+
+  private async saveSpot(event: SubmitEvent, spot: Spot): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.target as HTMLFormElement);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const fixture = this.fixture(spot.fixture);
+    if (!fixture) return;
+    const strip = fixture.shape === "path";
+    const entity = text("entity") || null;
+    const light: Record<string, unknown> = {};
+    const whole: Record<string, unknown> = {};
+    const clear: string[] = [];
+    if (strip) {
+      if (entity !== spot.entity) whole.entity = entity;
+    } else {
+      if (entity !== spot.entity) light.entity = entity;
+      if (text("label") && text("label") !== spot.label) light.new_label = text("label");
+      const height = Number(text("height"));
+      if (text("height") && Number.isFinite(height) && tidy(height) !== spot.at[2]) {
+        light.at = [spot.at[0], spot.at[1], tidy(height)];
+      }
+      const estimated = form.get("estimated") === "on";
+      if (estimated !== spot.estimated) light.estimated = estimated;
+    }
+    for (const name of ["role", "mount", "beam"] as const) {
+      if (text(name) && text(name) !== spot[name]) whole[name] = text(name);
+    }
+    if (text("switch") !== (fixture.switch ?? "")) {
+      if (text("switch")) whole.switch = idFrom(text("switch"));
+      else clear.push("switch");
+    }
+    if (!Object.keys(light).length && !Object.keys(whole).length && !clear.length) {
+      this.say("Nothing was changed.");
+      return;
+    }
+    const done = await this.change(async () => {
+      if (Object.keys(whole).length || clear.length) {
+        await this.api.run("set_fixture", {
+          fixture: fixture.id,
+          ...whole,
+          ...(clear.length ? { clear } : {}),
+        });
+      }
+      if (Object.keys(light).length) {
+        await this.api.run("set_light", { label: spot.label, ...light });
+      }
+    });
+    if (done) {
+      if (typeof light.new_label === "string") this.selected = light.new_label;
+      this.say("Saved.");
+    }
+  }
+
+  private removeSpot(spot: Spot): void {
+    const fixture = this.fixture(spot.fixture);
+    const last = !fixture?.lights || fixture.lights.length <= 1;
+    if (!window.confirm(`Remove ${spot.label} from the layout?`)) return;
+    void this.change(async () => {
+      await this.api.run(
+        "remove",
+        last ? { kind: "fixture", id: spot.fixture } : { kind: "light", id: spot.label },
+      );
+      this.selected = null;
+    });
+  }
+
+  private removeAnchor(id: string): void {
+    if (!window.confirm(`Remove the anchor ${id}? Scenes that aim at it will stop working.`)) return;
+    void this.change(async () => {
+      await this.api.run("remove", { kind: "anchor", id });
+      this.selectedAnchor = null;
+    });
+  }
+
+  protected override updated(changed: Map<string, unknown>): void {
+    // The name is the only thing asked for: put the cursor there.
+    if (changed.has("naming") && this.naming) {
+      this.renderRoot.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+    }
+  }
+
   // ---- What the plan shows --------------------------------------------------
 
   private get floorSpots(): Spot[] {
@@ -369,6 +662,15 @@ export class LightstagePanel extends LitElement {
           : nothing}
         <span class="grow"></span>
         ${this.statusChip()}
+        ${floors.length
+          ? html`<button
+              class="tab ${this.editing_layout ? "on" : ""}"
+              aria-pressed=${this.editing_layout}
+              @click=${this.toggleEditing}
+            >
+              ${this.editing_layout ? "Done" : "Edit layout"}
+            </button>`
+          : nothing}
       </header>
       <main>
         <section class="plan">
@@ -378,10 +680,21 @@ export class LightstagePanel extends LitElement {
                   .spots=${this.floorSpots}
                   .looks=${looks}
                   .selected=${this.selected}
-                  @spot-selected=${(event: CustomEvent) => (this.selected = event.detail.label)}
+                  .selectedAnchor=${this.selectedAnchor}
+                  .editable=${this.editing_layout && !this.adding}
+                  @spot-selected=${this.onPlanTap}
+                  @anchor-selected=${(event: CustomEvent) => {
+                    this.selected = null;
+                    this.selectedAnchor = this.editing_layout ? event.detail.id : null;
+                  }}
+                  @item-moved=${this.onMoved}
                 ></ls-plan>
-                <div class="mode ${this.previewing ? "preview" : ""}">
-                  ${this.previewing
+                ${this.editing_layout ? this.editBar() : nothing}
+                <div class="mode ${this.previewing || this.adding ? "preview" : ""}">
+                  ${this.adding
+                    ? html`Tap the plan where the
+                      ${this.adding.kind === "anchor" ? "anchor" : "light"} is.`
+                    : this.previewing
                     ? html`Preview of <b>${this.preview!.report.name}</b>${this.preview!.steps
                           .length > 1
                           ? html`, step ${this.step + 1} of ${this.preview!.steps.length}`
@@ -389,7 +702,7 @@ export class LightstagePanel extends LitElement {
                         No light is touched.`
                     : html`The lights as they are now.`}
                 </div>
-                ${this.spotCard(looks)}`
+                ${this.editing_layout ? nothing : this.spotCard(looks)}`
             : html`<div class="empty">
                 <h2>No layout yet</h2>
                 <p>
@@ -400,7 +713,7 @@ export class LightstagePanel extends LitElement {
                 <p>Drawing a layout here is not built yet.</p>
               </div>`}
         </section>
-        <aside>${this.scenesCard()}</aside>
+        <aside>${this.editing_layout ? this.editCard() : nothing} ${this.scenesCard()}</aside>
       </main>
       ${this.toast
         ? html`<div class="toast ${this.toast.bad ? "bad" : ""}" role="status">
@@ -473,6 +786,172 @@ export class LightstagePanel extends LitElement {
           : nothing}
       </dl>
     </div>`;
+  }
+
+  /** In edit mode: the form for whatever is selected, beside the plan. */
+  private editCard() {
+    if (this.naming) return this.namingCard();
+    if (this.selectedAnchor) return this.anchorCard();
+    const spot = this.home!.spots.find((s) => s.label === this.selected);
+    if (spot) return this.spotForm(spot);
+    return html`<div class="card editcard">
+      <h2>Editing the layout</h2>
+      <p class="hint">
+        Drag a light or an anchor to move it. Drag a fixture's name to move all of its lights
+        together. Tap a light to describe it, choose its bulb or remove it.
+      </p>
+      <p class="hint">Every change is checked and saved as you make it. Undo takes the last one back.</p>
+    </div>`;
+  }
+
+  private editBar() {
+    return html`<div class="editbar">
+      <button ?disabled=${this.busy} @click=${() => (this.adding = { kind: "light" })}>
+        Add light
+      </button>
+      <button ?disabled=${this.busy} @click=${() => (this.adding = { kind: "anchor" })}>
+        Add anchor
+      </button>
+      <button ?disabled=${this.busy || !this.undo.length} @click=${this.undoLast}>Undo</button>
+      ${this.adding
+        ? html`<button class="plain" @click=${() => (this.adding = null)}>Cancel</button>`
+        : nothing}
+    </div>`;
+  }
+
+  private namingCard() {
+    const naming = this.naming!;
+    return html`<form class="card editcard" @submit=${this.addNamed}>
+      <div class="row">
+        <h2>New ${naming.kind}</h2>
+        <button type="button" class="icon" aria-label="Cancel" @click=${() => (this.naming = null)}>
+          ×
+        </button>
+      </div>
+      <label>
+        What is it called?
+        <input
+          name="name"
+          required
+          autocomplete="off"
+          placeholder=${naming.kind === "light" ? "Floor lamp" : "Armchair"}
+        />
+      </label>
+      <p class="hint">
+        At ${naming.x}, ${naming.y} m, marked as estimated.
+        ${naming.kind === "light"
+          ? "It has no bulb yet: choose one after adding it."
+          : "Scenes can aim at an anchor: nearest to it, away from it."}
+      </p>
+      <div class="buttons">
+        <button class="primary" ?disabled=${this.busy}>Add</button>
+      </div>
+    </form>`;
+  }
+
+  private anchorCard() {
+    const id = this.selectedAnchor!;
+    const anchor = this.home!.layout.floors
+      .flatMap((floor) => floor.anchors ?? [])
+      .find((a) => a.id === id);
+    if (!anchor) return nothing;
+    return html`<div class="card editcard">
+      <div class="row">
+        <h2>Anchor: ${anchor.name ?? anchor.id}</h2>
+        <button class="icon" aria-label="Close" @click=${() => (this.selectedAnchor = null)}>×</button>
+      </div>
+      <p class="hint">
+        <code>${anchor.id}</code>, at ${anchor.at[0]}, ${anchor.at[1]} m${anchor.room
+          ? html`, in ${anchor.room}`
+          : nothing}. Drag it to move it.
+      </p>
+      <div class="buttons">
+        <button ?disabled=${this.busy} @click=${() => this.removeAnchor(id)}>Remove</button>
+      </div>
+    </div>`;
+  }
+
+  private spotForm(spot: Spot) {
+    const fixture = this.fixture(spot.fixture);
+    const strip = fixture?.shape === "path";
+    const count = fixture?.lights?.length ?? 1;
+    const name = (entity: string) =>
+      (this._hass?.states[entity]?.attributes.friendly_name as string | undefined) ?? entity;
+    const options = (values: string[], current: string) =>
+      values.map((value) => html`<option ?selected=${value === current}>${value}</option>`);
+    // A new form for each spot and each layout, so nothing typed for one
+    // spot is ever left showing for another.
+    return keyed(
+      `${spot.label}|${this.undo.length}|${spot.entity}`,
+      html`<form class="card editcard" @submit=${(event: SubmitEvent) => this.saveSpot(event, spot)}>
+        <div class="row">
+          <h2>${spot.label}</h2>
+          <button type="button" class="icon" aria-label="Close" @click=${() => (this.selected = null)}>
+            ×
+          </button>
+        </div>
+        <label>
+          Bulb
+          <select name="entity">
+            <option value="">No bulb yet</option>
+            ${spot.entity
+              ? html`<option value=${spot.entity} selected>${name(spot.entity)}</option>`
+              : nothing}
+            ${this.unplaced
+              .filter((light) => !light.is_group)
+              .map(
+                (light) =>
+                  html`<option value=${light.entity}>
+                    ${light.name}${light.area ? ` (${light.area})` : ""}
+                  </option>`,
+              )}
+          </select>
+        </label>
+        ${strip
+          ? nothing
+          : html`<div class="pair">
+                <label>
+                  Label
+                  <input name="label" value=${spot.label} autocomplete="off" />
+                </label>
+                <label>
+                  Height, m
+                  <input name="height" type="number" step="0.01" min="0" max="20" value=${spot.at[2]} />
+                </label>
+              </div>
+              <label class="check">
+                <input name="estimated" type="checkbox" ?checked=${spot.estimated} />
+                Position is estimated, not measured
+              </label>`}
+        <fieldset>
+          <legend>${count > 1 ? `All ${count} lights of ${spot.fixture}` : "Kind of light"}</legend>
+          <div class="pair">
+            <label>Role <select name="role">${options(ROLES, spot.role)}</select></label>
+            <label>Mount <select name="mount">${options(MOUNTS, spot.mount)}</select></label>
+            <label>Beam <select name="beam">${options(BEAMS, spot.beam)}</select></label>
+          </div>
+          <label>
+            Wall switch that cuts its power
+            <input name="switch" value=${fixture?.switch ?? ""} autocomplete="off" placeholder="none" />
+          </label>
+        </fieldset>
+        <div class="buttons">
+          <button class="primary" ?disabled=${this.busy}>Save</button>
+          ${strip
+            ? nothing
+            : html`<button
+                type="button"
+                ?disabled=${this.busy}
+                @click=${() => (this.adding = { kind: "spot", fixture: spot.fixture })}
+              >
+                Add a light to ${spot.fixture}
+              </button>`}
+          <button type="button" class="plain" ?disabled=${this.busy} @click=${() => this.removeSpot(spot)}>
+            Remove
+          </button>
+        </div>
+      </form>`,
+    );
   }
 
   private scenesCard() {
@@ -759,6 +1238,73 @@ export class LightstagePanel extends LitElement {
       box-sizing: border-box;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
       font-size: 13px;
+    }
+    .editcard {
+      border-color: var(--primary-color, #03a9f4);
+    }
+    .editcard h2 {
+      margin-bottom: 6px;
+    }
+    .editcard p {
+      margin: 0 0 6px;
+    }
+    .editbar {
+      position: absolute;
+      left: 10px;
+      top: 46px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: calc(100% - 20px);
+    }
+    .editbar button {
+      background: var(--card-background-color, #fff);
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 6px 0;
+      color: var(--secondary-text-color, #666);
+      font-size: 12px;
+      flex: 1;
+      min-width: 0;
+    }
+    label.check {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    input:not([type="range"]):not([type="checkbox"]),
+    select {
+      font: inherit;
+      font-size: 14px;
+      color: var(--primary-text-color, #212121);
+      background: var(--secondary-background-color, #f5f5f5);
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 6px;
+      padding: 6px 8px;
+      min-height: 34px;
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+    }
+    .pair {
+      display: flex;
+      gap: 8px;
+    }
+    fieldset {
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 8px;
+      margin: 8px 0 0;
+      padding: 4px 10px 8px;
+      min-width: 0;
+    }
+    legend {
+      font-size: 12px;
+      color: var(--secondary-text-color, #666);
+      padding: 0 4px;
     }
     .row {
       display: flex;

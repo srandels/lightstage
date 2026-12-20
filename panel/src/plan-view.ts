@@ -12,6 +12,11 @@ import type { Floor, Spot } from "./types";
 const K = 100;
 // A bulb is drawn at about its real size, but never too small to see or tap,
 // and never so big that the bulbs of one fixture run together.
+interface Hit {
+  kind: "light" | "anchor" | "fixture";
+  id: string;
+}
+
 const SMALLEST = 0.11;
 const BIGGEST = 0.17;
 
@@ -20,12 +25,17 @@ export class PlanView extends LitElement {
   @property({ attribute: false }) spots: Spot[] = [];
   @property({ attribute: false }) looks: Map<string, Look> = new Map();
   @property() selected: string | null = null;
+  @property() selectedAnchor: string | null = null;
+  /** Whether lights, anchors and fixtures can be dragged. */
+  @property({ type: Boolean }) editable = false;
 
   @state() private view?: View;
 
   private pointers = new Map<number, { x: number; y: number }>();
   private moved = 0;
-  private downLabel: string | null = null;
+  private down: Hit | null = null;
+  /** What is being dragged, and how far, in metres. */
+  @state() private drag?: Hit & { dx: number; dy: number };
   private shownFloor?: string;
   @state() private size = { width: 600, height: 400 };
   private observer?: ResizeObserver;
@@ -67,7 +77,14 @@ export class PlanView extends LitElement {
     );
   }
 
-  protected override willUpdate(): void {
+  /** Put a dragged thing back, when its move was refused. */
+  settle(): void {
+    this.drag = undefined;
+  }
+
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    // The layout came back with the move in it (or without): stop offsetting.
+    if (changed.has("spots") || changed.has("floor")) this.drag = undefined;
     // A different floor starts from the whole floor again.
     if (this.floor?.id !== this.shownFloor) {
       this.shownFloor = this.floor?.id;
@@ -83,10 +100,17 @@ export class PlanView extends LitElement {
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
     if (this.pointers.size === 0) {
       this.moved = 0;
-      const hit = event
-        .composedPath()
-        .find((node) => node instanceof Element && node.hasAttribute("data-label"));
-      this.downLabel = hit ? (hit as Element).getAttribute("data-label") : null;
+      this.down = null;
+      for (const node of event.composedPath()) {
+        if (!(node instanceof Element)) continue;
+        const kind = (["light", "anchor", "fixture"] as const).find((k) =>
+          node.hasAttribute(`data-${k}`),
+        );
+        if (kind) {
+          this.down = { kind, id: node.getAttribute(`data-${kind}`)! };
+          break;
+        }
+      }
     }
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   };
@@ -102,7 +126,14 @@ export class PlanView extends LitElement {
       const dx = here.x - before.x;
       const dy = here.y - before.y;
       this.moved += Math.abs(dx) + Math.abs(dy);
-      if (this.moved > 6) this.view = pan(view, dx * scale, dy * scale);
+      if (this.moved <= 6) {
+        // Not yet a drag: it may still be a tap.
+      } else if (this.editable && this.down) {
+        const drag = this.drag ?? { ...this.down, dx: 0, dy: 0 };
+        this.drag = { ...drag, dx: drag.dx + dx * scale, dy: drag.dy + dy * scale };
+      } else {
+        this.view = pan(view, dx * scale, dy * scale);
+      }
     } else if (this.pointers.size === 2) {
       const other = [...this.pointers.entries()].find(([id]) => id !== event.pointerId)![1];
       const was = Math.hypot(before.x - other.x, before.y - other.y);
@@ -118,11 +149,32 @@ export class PlanView extends LitElement {
 
   private onUp = (event: PointerEvent): void => {
     if (!this.pointers.delete(event.pointerId)) return;
-    if (this.pointers.size === 0 && this.moved <= 6 && event.type === "pointerup") {
-      this.dispatchEvent(
-        new CustomEvent("spot-selected", { detail: { label: this.downLabel } }),
-      );
+    if (this.pointers.size > 0) return;
+    if (this.drag) {
+      if (event.type === "pointerup") {
+        // The thing stays where it was dropped until the layout comes back.
+        this.dispatchEvent(new CustomEvent("item-moved", { detail: { ...this.drag } }));
+      } else {
+        this.drag = undefined;
+      }
+      return;
     }
+    if (this.moved > 6 || event.type !== "pointerup") return;
+    if (this.down?.kind === "anchor") {
+      this.dispatchEvent(new CustomEvent("anchor-selected", { detail: { id: this.down.id } }));
+      return;
+    }
+    const view = this.view ?? this.bounds;
+    const point = toFloor(view, this.box(), event.clientX, event.clientY);
+    this.dispatchEvent(
+      new CustomEvent("spot-selected", {
+        detail: {
+          label: this.down?.kind === "light" ? this.down.id : null,
+          x: point.x,
+          y: point.y,
+        },
+      }),
+    );
   };
 
   private onWheel = (event: WheelEvent): void => {
@@ -145,10 +197,10 @@ export class PlanView extends LitElement {
     const box = { left: 0, top: 0, ...this.size };
     this.u = toFloor(view, box, 0, 0).metresPerPixel * K;
     this.r = Math.min(Math.max(SMALLEST * K, 8 * this.u), BIGGEST * K);
-    const u = this.u;
     return html`
       <svg
-        style="--u:${u}"
+        class=${this.editable ? "editable" : ""}
+        style="--u:${this.u}"
         viewBox="${view.x * K} ${view.y * K} ${view.w * K} ${view.h * K}"
         preserveAspectRatio="xMidYMid meet"
         role="group"
@@ -160,21 +212,8 @@ export class PlanView extends LitElement {
         @wheel=${this.onWheel}
       >
         ${(floor?.rooms ?? []).map((room) => this.room(room))}
-        ${(floor?.fixtures ?? []).map((fixture) =>
-          fixture.shape === "path" && fixture.path
-            ? svg`<polyline class="strip"
-                points=${fixture.path.map((p) => `${p[0] * K},${p[1] * K}`).join(" ")} />`
-            : nothing,
-        )}
-        ${(floor?.anchors ?? []).map(
-          (anchor) => svg`
-            <path class="anchor" d="M${anchor.at[0] * K - 6 * u},${anchor.at[1] * K}h${
-              12 * u
-            }M${anchor.at[0] * K},${anchor.at[1] * K - 6 * u}v${12 * u}" />
-            <text class="anchorname" x=${anchor.at[0] * K + 9 * u} y=${anchor.at[1] * K + 4 * u}>
-              ${anchor.id}
-            </text>`,
-        )}
+        ${(floor?.fixtures ?? []).map((fixture) => this.strip(fixture))}
+        ${(floor?.anchors ?? []).map((anchor) => this.anchor(anchor))}
         ${this.spots.map((spot) => this.halo(spot))}
         ${this.spots.map((spot) => this.spot(spot))}
         ${this.fixtureNames()}
@@ -189,6 +228,45 @@ export class PlanView extends LitElement {
         </button>
       </div>
     `;
+  }
+
+  /** Where a spot is drawn: where it is, plus any drag in progress. */
+  private place(spot: Spot): { x: number; y: number } {
+    const drag = this.drag;
+    const moving =
+      drag &&
+      ((drag.kind === "light" && drag.id === spot.label) ||
+        (drag.kind === "fixture" && drag.id === spot.fixture));
+    return {
+      x: (spot.at[0] + (moving ? drag.dx : 0)) * K,
+      y: (spot.at[1] + (moving ? drag.dy : 0)) * K,
+    };
+  }
+
+  private anchor(anchor: NonNullable<Floor["anchors"]>[number]) {
+    const u = this.u;
+    const moving = this.drag?.kind === "anchor" && this.drag.id === anchor.id;
+    const x = (anchor.at[0] + (moving ? this.drag!.dx : 0)) * K;
+    const y = (anchor.at[1] + (moving ? this.drag!.dy : 0)) * K;
+    return svg`
+      <g class="anchorgroup ${this.selectedAnchor === anchor.id ? "selected" : ""}"
+        data-anchor=${anchor.id}>
+        <circle class="hit" cx=${x} cy=${y} r=${14 * u} />
+        <path class="anchor" d="M${x - 6 * u},${y}h${12 * u}M${x},${y - 6 * u}v${12 * u}" />
+        <text class="anchorname" x=${x + 9 * u} y=${y + 4 * u}>${anchor.name ?? anchor.id}</text>
+      </g>`;
+  }
+
+  private strip(fixture: NonNullable<Floor["fixtures"]>[number]) {
+    if (fixture.shape !== "path" || !fixture.path) return nothing;
+    const moving =
+      this.drag &&
+      ((this.drag.kind === "fixture" && this.drag.id === fixture.id) ||
+        (this.drag.kind === "light" && this.drag.id === fixture.id));
+    const dx = moving ? this.drag!.dx : 0;
+    const dy = moving ? this.drag!.dy : 0;
+    return svg`<polyline class="strip"
+      points=${fixture.path.map((p) => `${(p[0] + dx) * K},${(p[1] + dy) * K}`).join(" ")} />`;
   }
 
   private room(room: NonNullable<Floor["rooms"]>[number]) {
@@ -206,14 +284,14 @@ export class PlanView extends LitElement {
   private halo(spot: Spot) {
     const look = this.looks.get(spot.label);
     if (!look?.fill || look.glow <= 0) return nothing;
-    return svg`<circle class="halo" cx=${spot.at[0] * K} cy=${spot.at[1] * K}
+    const at = this.place(spot);
+    return svg`<circle class="halo" cx=${at.x} cy=${at.y}
       r=${this.r * (1.7 + 1.1 * look.glow)} fill=${look.fill} />`;
   }
 
   private spot(spot: Spot) {
     const look = this.looks.get(spot.label);
-    const x = spot.at[0] * K;
-    const y = spot.at[1] * K;
+    const { x, y } = this.place(spot);
     const short = shortLabel(spot);
     const classes = [
       "spot",
@@ -224,7 +302,7 @@ export class PlanView extends LitElement {
       this.selected === spot.label ? "selected" : "",
     ].join(" ");
     return svg`
-      <g class=${classes} data-label=${spot.label} tabindex="0" role="button"
+      <g class=${classes} data-light=${spot.label} tabindex="0" role="button"
         aria-label="${spot.label}: ${look?.text ?? ""}"
         @keydown=${(event: KeyboardEvent) => this.onKey(event, spot.label)}>
         <circle class="hit" cx=${x} cy=${y}
@@ -255,9 +333,16 @@ export class PlanView extends LitElement {
       byFixture.set(spot.fixture, [...(byFixture.get(spot.fixture) ?? []), spot]);
     }
     return [...byFixture.entries()].map(([id, spots]) => {
-      const x = spots.reduce((sum, s) => sum + s.at[0], 0) / spots.length;
-      const y = Math.max(...spots.map((s) => s.at[1]));
-      return svg`<text class="label" x=${x * K} y=${y * K + this.r + 13 * this.u}>${id}</text>`;
+      const places = spots.map((spot) => this.place(spot));
+      const x = places.reduce((sum, p) => sum + p.x, 0) / places.length;
+      const y = Math.max(...places.map((p) => p.y)) + this.r + 13 * this.u;
+      const wide = (id.length * 6.4 + 12) * this.u;
+      // The name is the handle that moves the whole fixture.
+      return svg`<g class="fixturename" data-fixture=${id}>
+        <rect class="hit" x=${x - wide / 2} y=${y - 13 * this.u} width=${wide}
+          height=${19 * this.u} rx=${4 * this.u} />
+        <text class="label" x=${x} y=${y}>${id}</text>
+      </g>`;
     });
   }
 
@@ -364,6 +449,23 @@ export class PlanView extends LitElement {
       text-anchor: middle;
       fill: var(--primary-text-color, #111);
       pointer-events: none;
+    }
+    .fixturename .hit {
+      pointer-events: none;
+    }
+    .editable .spot,
+    .editable .anchorgroup,
+    .editable .fixturename {
+      cursor: move;
+    }
+    .editable .fixturename .hit {
+      pointer-events: all;
+      fill: var(--primary-color, #03a9f4);
+      fill-opacity: 0.14;
+    }
+    .anchorgroup.selected .anchor {
+      stroke: var(--primary-color, #03a9f4);
+      stroke-width: 3;
     }
     .zoom {
       position: absolute;
