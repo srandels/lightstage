@@ -8,6 +8,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { idFrom, liveLook, rescaled, roomAt, shifted, snapCorner, tidy } from "./plan";
 import type { Look } from "./plan";
 import "./plan-view";
+import { matched, nextSpot, picked, type Picks, type Shown } from "./match";
 import type { Picture, PlanView } from "./plan-view";
 import type { Fixture, Hass, Home, LayoutDoc, Preview, Spot, Unplaced } from "./types";
 
@@ -18,6 +19,31 @@ const UNDO_STEPS = 30;
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 // How near a tap must be to a corner to land on it, in pixels on screen.
 const REACH = 12;
+
+/** What `identify` says when it shows colours. */
+interface Identified {
+  colours: Shown[];
+  did_not_answer: string[];
+  white_only: string[];
+  not_shown_yet: string[];
+}
+
+/** Finding out which bulb is at which spot of one fixture. */
+interface Matching {
+  fixture: string;
+  /** The bulbs showing a colour now. Empty once only blinking is left. */
+  colours: Shown[];
+  picks: Picks;
+  /** The spot being asked about. */
+  current: string | null;
+  /** Bulbs still to show a colour, in a later round. */
+  later: string[];
+  /** Bulbs that cannot show colour: found one at a time, by blinking. */
+  whiteOnly: string[];
+  /** The bulb that has just blinked, waiting for a tap on the plan. */
+  blinked: string | null;
+  silent: string[];
+}
 
 type Naming =
   | { kind: "light"; x: number; y: number }
@@ -65,6 +91,7 @@ export class LightstagePanel extends LitElement {
   /** Points being tapped in: a room's corners, or two ends of a known length. */
   @state() private drawing: { kind: "room" | "scale"; points: number[][] } | null = null;
   @state() private selectedRoom: string | null = null;
+  @state() private matching: Matching | null = null;
   @state() private pictureCard = false;
   @state() private movePicture = false;
   /** Floors named here that have no room yet, so are not in the layout. */
@@ -545,6 +572,7 @@ export class LightstagePanel extends LitElement {
     this.drawing = null;
     this.pictureCard = false;
     this.movePicture = false;
+    if (this.matching) void this.cancelMatch();
     if (this.editing_layout) void this.loadUnplaced();
   }
 
@@ -675,6 +703,10 @@ export class LightstagePanel extends LitElement {
   private onPlanTap(event: CustomEvent): void {
     const { label, x, y } = event.detail as { label: string | null; x: number; y: number };
     this.selectedAnchor = null;
+    if (this.matching) {
+      this.onMatchTap(label);
+      return;
+    }
     if (this.adding && label === null) {
       const adding = this.adding;
       this.adding = null;
@@ -692,6 +724,120 @@ export class LightstagePanel extends LitElement {
       return;
     }
     this.selected = label;
+  }
+
+  // ---- Matching bulbs to spots ----------------------------------------------
+
+  private fixtureSpots(fixture: string): Spot[] {
+    return this.home!.spots.filter((spot) => spot.fixture === fixture);
+  }
+
+  private bulbName(entity: string): string {
+    return (this._hass?.states[entity]?.attributes.friendly_name as string | undefined) ?? entity;
+  }
+
+  /** Show colours on a fixture's bulbs, or on exactly `entities`. */
+  private async showColours(fixture: string, entities?: string[], keep?: Picks): Promise<void> {
+    this.busy = true;
+    try {
+      const shown = await this.api.run<Identified>(
+        "identify",
+        entities ? { entities } : { fixture },
+      );
+      const labels = this.fixtureSpots(fixture).map((spot) => spot.label);
+      const before = this.matching?.fixture === fixture ? this.matching : null;
+      this.selected = null;
+      this.adding = null;
+      this.matching = {
+        fixture,
+        colours: shown.colours,
+        picks: keep ?? {},
+        current: nextSpot(labels, keep ?? {}, null),
+        later: shown.not_shown_yet,
+        whiteOnly: [...new Set([...(before?.whiteOnly ?? []), ...shown.white_only])],
+        blinked: null,
+        silent: shown.did_not_answer,
+      };
+    } catch (error) {
+      this.say(reason(error), true);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private onMatchTap(label: string | null): void {
+    const matching = this.matching;
+    if (!matching || !label) return;
+    if (matching.blinked) {
+      const entity = matching.blinked;
+      void this.change(async () => {
+        await this.api.run("set_light", { label, entity });
+      }).then((done) => {
+        if (!done || !this.matching) return;
+        const whiteOnly = this.matching.whiteOnly.filter((e) => e !== entity);
+        this.matching = { ...this.matching, blinked: null, whiteOnly };
+        this.say(`${this.bulbName(entity)} is at ${label}.`);
+      });
+      return;
+    }
+    if (this.fixtureSpots(matching.fixture).some((spot) => spot.label === label)) {
+      this.matching = { ...matching, current: label };
+    }
+  }
+
+  private pick(entity: string | null): void {
+    const matching = this.matching;
+    if (!matching?.current) return;
+    const picks = picked(matching.picks, matching.current, entity);
+    const labels = this.fixtureSpots(matching.fixture).map((spot) => spot.label);
+    this.matching = {
+      ...matching,
+      picks,
+      current: entity ? (nextSpot(labels, picks, matching.current) ?? matching.current) : matching.current,
+    };
+  }
+
+  /** Save what was said, put the lights back, and go on to what is left. */
+  private async saveMatch(): Promise<void> {
+    const matching = this.matching;
+    if (!matching) return;
+    const entities = matched(this.fixtureSpots(matching.fixture), matching.picks);
+    const done = await this.change(async () => {
+      await this.api.run("match_bulbs", { fixture: matching.fixture, entities });
+    });
+    if (!done) return;
+    if (matching.later.length) {
+      this.say(`Saved. ${matching.later.length} more to go.`);
+      await this.showColours(matching.fixture, matching.later);
+      return;
+    }
+    this.say("Saved. The lights are back as they were.");
+    this.matching = matching.whiteOnly.length
+      ? { ...matching, colours: [], picks: {}, current: null, later: [] }
+      : null;
+  }
+
+  private async cancelMatch(): Promise<void> {
+    const showing = !!this.matching?.colours.length;
+    this.matching = null;
+    if (!showing) return;
+    try {
+      await this.api.run("stop");
+    } catch (error) {
+      this.say(reason(error), true);
+    }
+  }
+
+  private async blink(entity: string, thenAsk: boolean): Promise<void> {
+    this.busy = true;
+    try {
+      await this.api.run("identify", { entities: [entity], method: "blink" });
+      if (thenAsk && this.matching) this.matching = { ...this.matching, blinked: entity };
+    } catch (error) {
+      this.say(reason(error), true);
+    } finally {
+      this.busy = false;
+    }
   }
 
   private async addNamed(event: SubmitEvent): Promise<void> {
@@ -878,7 +1024,19 @@ export class LightstagePanel extends LitElement {
   private looks(): Map<string, Look> {
     const looks = new Map<string, Look>();
     const frame = this.previewing ? this.preview!.steps[this.step] : undefined;
+    const matching = this.matching;
+    const fills = new Map((matching?.colours ?? []).map((shown) => [shown.entity, shown]));
     for (const spot of this.floorSpots) {
+      if (matching?.colours.length && spot.fixture === matching.fixture) {
+        const shown = fills.get(matching.picks[spot.label] ?? "");
+        looks.set(
+          spot.label,
+          shown
+            ? { fill: shown.fill, glow: 0.8, text: shown.colour }
+            : { fill: null, glow: 0, faded: true, text: "not said yet" },
+        );
+        continue;
+      }
       if (!frame) {
         looks.set(spot.label, liveLook(spot, spot.entity ? this._hass?.states[spot.entity] : undefined));
         continue;
@@ -962,9 +1120,9 @@ export class LightstagePanel extends LitElement {
                   .floor=${floor}
                   .spots=${this.floorSpots}
                   .looks=${looks}
-                  .selected=${this.selected}
+                  .selected=${this.matching ? this.matching.current : this.selected}
                   .selectedAnchor=${this.selectedAnchor}
-                  .editable=${this.editing_layout && !this.adding}
+                  .editable=${this.editing_layout && !this.adding && !this.matching}
                   .picture=${this.picture}
                   .movePicture=${this.movePicture}
                   .selectedRoom=${this.selectedRoom}
@@ -985,8 +1143,14 @@ export class LightstagePanel extends LitElement {
                   @item-moved=${this.onMoved}
                 ></ls-plan>
                 ${this.editing_layout ? this.editBar() : nothing}
-                <div class="mode ${this.previewing || this.adding || drawing ? "preview" : ""}">
-                  ${drawing?.kind === "room"
+                <div class="mode ${this.previewing || this.adding || drawing || this.matching ? "preview" : ""}">
+                  ${this.matching
+                    ? this.matching.blinked
+                      ? html`Tap the light that blinked.`
+                      : this.matching.colours.length
+                        ? html`Tap a light, then the colour it is showing.`
+                        : html`Blink a bulb, then tap the light that blinked.`
+                    : drawing?.kind === "room"
                     ? drawing.points.length < 3
                       ? html`Tap each corner of the room in turn.`
                       : html`Tap the first corner again, or Finish room, to close it.`
@@ -1101,7 +1265,106 @@ export class LightstagePanel extends LitElement {
   }
 
   /** In edit mode: the form for whatever is selected, beside the plan. */
+  private matchCard() {
+    const matching = this.matching!;
+    const spots = this.fixtureSpots(matching.fixture);
+    const where = new Map(Object.entries(matching.picks).map(([label, entity]) => [entity, label]));
+    const short = (label: string) => label.split("/").pop() ?? label;
+    const said = Object.keys(matching.picks).length;
+    const colours = matching.colours.length > 0;
+    return html`<div class="card editcard">
+      <div class="row">
+        <h2>Which bulb is where: ${matching.fixture}</h2>
+        <button class="icon" aria-label="Cancel" @click=${this.cancelMatch}>×</button>
+      </div>
+      ${colours
+        ? html`<p class="hint">
+              Each bulb is showing a different colour. Look at the real lights. For each light on
+              the plan, tap the colour it is showing. The colours stay for three minutes.
+            </p>
+            ${this.home!.status.playing
+              ? nothing
+              : html`<p class="hint">
+                  The colours have gone and the lights are back as they were.
+                  <button
+                    ?disabled=${this.busy}
+                    @click=${() =>
+                      this.showColours(
+                        matching.fixture,
+                        matching.colours.map((shown) => shown.entity),
+                        matching.picks,
+                      )}
+                  >
+                    Show them again
+                  </button>
+                </p>`}
+            ${matching.current
+              ? html`<p><b>${matching.current}</b> is showing:</p>`
+              : html`<p>Tap a light on the plan.</p>`}
+            <div class="chips">
+              ${matching.colours.map(
+                (shown) =>
+                  html`<button
+                    class="chip ${matching.picks[matching.current ?? ""] === shown.entity ? "on" : ""}"
+                    title=${this.bulbName(shown.entity)}
+                    ?disabled=${!matching.current}
+                    @click=${() => this.pick(shown.entity)}
+                  >
+                    <span class="swatch" style="background:${shown.fill}"></span>
+                    ${shown.colour}${where.has(shown.entity)
+                      ? html` <small>at ${short(where.get(shown.entity)!)}</small>`
+                      : nothing}
+                  </button>`,
+              )}
+              <button class="chip" ?disabled=${!matching.current} @click=${() => this.pick(null)}>
+                None of these
+              </button>
+            </div>
+            <p class="hint">
+              ${said} of ${spots.length} lights said.
+              ${matching.later.length
+                ? html`${matching.later.length} more bulbs take their turn after you save.`
+                : nothing}
+              ${matching.silent.length
+                ? html`${matching.silent.length} did not answer: ${matching.silent
+                    .map((entity) => this.bulbName(entity))
+                    .join(", ")}.`
+                : nothing}
+            </p>
+            <div class="buttons">
+              <button class="primary" ?disabled=${this.busy || !said} @click=${this.saveMatch}>
+                Save
+              </button>
+              <button class="plain" ?disabled=${this.busy} @click=${this.cancelMatch}>
+                Cancel and put the lights back
+              </button>
+            </div>`
+        : nothing}
+      ${matching.whiteOnly.length
+        ? html`<p class="hint">
+              ${colours ? "After saving, these" : "These"} cannot show colour, so they are found
+              one at a time: blink one, then tap the light that blinked.
+            </p>
+            ${matching.whiteOnly.map(
+              (entity) =>
+                html`<div class="row bulb">
+                  <span>${this.bulbName(entity)}${matching.blinked === entity ? " blinked" : ""}</span>
+                  <button ?disabled=${this.busy || colours} @click=${() => this.blink(entity, true)}>
+                    ${matching.blinked === entity ? "Blink again" : "Blink"}
+                  </button>
+                </div>`,
+            )}`
+        : nothing}
+      ${colours
+        ? nothing
+        : html`<div class="buttons">
+            <button class="primary" @click=${this.cancelMatch}>Done</button>
+          </div>`}
+    </div>`;
+  }
+
   private editCard() {
+    if (this.matching) return this.matchCard();
     if (this.naming) return this.namingCard();
     if (this.selectedRoom) return this.roomForm();
     if (this.selectedAnchor) return this.anchorCard();
@@ -1115,12 +1378,16 @@ export class LightstagePanel extends LitElement {
         together. Tap a light to describe it, choose its bulb or remove it. Tap a room's name to
         reshape or describe the room.
       </p>
+      <p class="hint">
+        To find out which bulb is at which light, tap a light and choose Find its bulbs.
+      </p>
       <p class="hint">Every change is checked and saved as you make it. Undo takes the last one back.</p>
     </div>`;
   }
 
   private editBar() {
     const drawing = this.drawing;
+    if (this.matching) return nothing;
     if (drawing) {
       return html`<div class="editbar">
         ${drawing.kind === "room"
@@ -1396,6 +1663,24 @@ export class LightstagePanel extends LitElement {
               )}
           </select>
         </label>
+        <div class="buttons">
+          <button type="button" ?disabled=${this.busy} @click=${() => this.showColours(spot.fixture)}>
+            ${count > 1 ? "Find its bulbs by colour" : "Find its bulb by colour"}
+          </button>
+          <button
+            type="button"
+            ?disabled=${this.busy}
+            @click=${(event: Event) => {
+              const form = (event.target as HTMLElement).closest("form")!;
+              const entity = String(new FormData(form).get("entity") ?? "");
+              if (entity) void this.blink(entity, false);
+              else this.say("Choose a bulb to blink first.", true);
+            }}
+          >
+            Blink this bulb
+          </button>
+        </div>
+        <p class="hint">Both turn lights on for a moment, then put them back as they were.</p>
         ${strip
           ? nothing
           : html`<div class="pair">
@@ -1731,6 +2016,38 @@ export class LightstagePanel extends LitElement {
     .editcard {
       border-color: var(--primary-color, #03a9f4);
       text-align: left;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    button.chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      border-radius: 22px;
+      padding: 6px 14px 6px 8px;
+    }
+    button.chip.on {
+      border-color: var(--primary-color, #03a9f4);
+      box-shadow: inset 0 0 0 1px var(--primary-color, #03a9f4);
+    }
+    button.chip small {
+      color: var(--secondary-text-color, #727272);
+    }
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--divider-color, #ccc);
+      flex: none;
+    }
+    .row.bulb {
+      margin: 6px 0;
+      gap: 8px;
     }
     button.pressed {
       border-color: var(--primary-color, #03a9f4);
