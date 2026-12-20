@@ -5,16 +5,26 @@ import { LitElement, css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { Api, reason } from "./api";
 import { keyed } from "lit/directives/keyed.js";
-import { idFrom, liveLook, roomAt, shifted, tidy } from "./plan";
+import { idFrom, liveLook, rescaled, roomAt, shifted, snapCorner, tidy } from "./plan";
 import type { Look } from "./plan";
 import "./plan-view";
-import type { PlanView } from "./plan-view";
+import type { Picture, PlanView } from "./plan-view";
 import type { Fixture, Hass, Home, LayoutDoc, Preview, Spot, Unplaced } from "./types";
 
 const ROLES = ["task", "general", "ambient", "accent", "decorative"];
 const MOUNTS = ["ceiling", "wall", "table", "floor", "strip"];
 const BEAMS = ["omni", "down", "up", "aimed"];
 const UNDO_STEPS = 30;
+const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
+// How near a tap must be to a corner to land on it, in pixels on screen.
+const REACH = 12;
+
+type Naming =
+  | { kind: "light"; x: number; y: number }
+  | { kind: "anchor"; x: number; y: number }
+  | { kind: "room" }
+  | { kind: "floor" }
+  | { kind: "scale" };
 
 const NEW_SCENE = `version: 1
 name: New scene
@@ -51,7 +61,17 @@ export class LightstagePanel extends LitElement {
   /** What the next tap on the plan adds. */
   @state() private adding: { kind: "light" | "anchor" | "spot"; fixture?: string } | null = null;
   /** Where the tap landed, while the new thing is being named. */
-  @state() private naming: { kind: "light" | "anchor"; x: number; y: number } | null = null;
+  @state() private naming: Naming | null = null;
+  /** Points being tapped in: a room's corners, or two ends of a known length. */
+  @state() private drawing: { kind: "room" | "scale"; points: number[][] } | null = null;
+  @state() private selectedRoom: string | null = null;
+  @state() private pictureCard = false;
+  @state() private movePicture = false;
+  /** Floors named here that have no room yet, so are not in the layout. */
+  @state() private newFloors: string[] = [];
+  /** The plan images fetched so far, by floor. */
+  @state() private pictures: Record<string, { key: string; href: string; w: number; h: number }> =
+    {};
   @state() private undo: LayoutDoc[] = [];
   @state() private unplaced: Unplaced[] = [];
   private lastOwnEdit = 0;
@@ -119,8 +139,12 @@ export class LightstagePanel extends LitElement {
     try {
       this.home = await this.api.home();
       this.problem = undefined;
-      const floors = this.home.layout.floors.map((floor) => floor.id);
+      this.newFloors = this.newFloors.filter(
+        (id) => !this.home!.layout.floors.some((floor) => floor.id === id),
+      );
+      const floors = this.floorIds;
       if (!this.floorId || !floors.includes(this.floorId)) this.floorId = floors[0];
+      void this.loadPicture();
       if (this.selected && !this.home.spots.some((s) => s.label === this.selected)) {
         this.selected = null;
       }
@@ -339,11 +363,188 @@ export class LightstagePanel extends LitElement {
     }
   }
 
+  /** Every floor there is: in the layout, with a picture, or just named. */
+  private get floorIds(): string[] {
+    return [
+      ...new Set([
+        ...(this.home?.layout.floors ?? []).map((floor) => floor.id),
+        ...Object.keys(this.home?.plans ?? {}),
+        ...this.newFloors,
+      ]),
+    ];
+  }
+
+  private get floorInLayout(): boolean {
+    return !!this.home?.layout.floors.some((floor) => floor.id === this.floorId);
+  }
+
+  private showFloor(id: string): void {
+    this.floorId = id;
+    this.selected = null;
+    this.selectedAnchor = null;
+    this.selectedRoom = null;
+    this.drawing = null;
+    this.adding = null;
+    void this.loadPicture();
+  }
+
+  /** Fetch this floor's plan image, if it has one not fetched yet. */
+  private async loadPicture(): Promise<void> {
+    const floor = this.floorId;
+    const plan = floor ? this.home?.plans[floor] : undefined;
+    if (!floor || !plan) return;
+    const key = `${plan.version}.${plan.kind}`;
+    if (this.pictures[floor]?.key === key) return;
+    try {
+      const blob = await this.api.planImage(floor, plan.version);
+      const bitmap = await createImageBitmap(blob);
+      const old = this.pictures[floor];
+      if (old) URL.revokeObjectURL(old.href);
+      this.pictures = {
+        ...this.pictures,
+        [floor]: { key, href: URL.createObjectURL(blob), w: bitmap.width, h: bitmap.height },
+      };
+      bitmap.close();
+    } catch (error) {
+      this.say(reason(error), true);
+    }
+  }
+
+  private get picture(): Picture | undefined {
+    const plan = this.floorId ? this.home?.plans[this.floorId] : undefined;
+    const image = this.floorId ? this.pictures[this.floorId] : undefined;
+    if (!plan || !image) return undefined;
+    return {
+      href: image.href,
+      x: plan.x,
+      y: plan.y,
+      w: image.w * plan.metres_per_pixel,
+      h: image.h * plan.metres_per_pixel,
+      opacity: plan.opacity,
+    };
+  }
+
+  private async plan_(what: () => Promise<unknown>): Promise<void> {
+    this.busy = true;
+    try {
+      await what();
+    } catch (error) {
+      this.say(reason(error), true);
+      this.plan?.settle();
+    } finally {
+      this.busy = false;
+      await this.load();
+    }
+  }
+
+  private onPictureChosen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || !this.floorId) return;
+    if (file.size > MAX_PICTURE_BYTES) {
+      this.say("That picture is too big. The limit is 12 MB.", true);
+      return;
+    }
+    const floor = this.floorId;
+    void this.plan_(() => this.api.uploadPlan(floor, file));
+  }
+
+  private removePicture(): void {
+    const floor = this.floorId;
+    if (!floor || !window.confirm("Remove this floor's plan image? The rooms and lights stay.")) {
+      return;
+    }
+    this.movePicture = false;
+    void this.plan_(() => this.api.removePlan(floor));
+  }
+
+  private startDrawing(kind: "room" | "scale"): void {
+    this.drawing = { kind, points: [] };
+    this.adding = null;
+    this.naming = null;
+    this.selected = null;
+    this.selectedAnchor = null;
+    this.selectedRoom = null;
+    this.movePicture = false;
+  }
+
+  private onPointTapped(event: CustomEvent): void {
+    const drawing = this.drawing;
+    if (!drawing) return;
+    const { x, y, metresPerPixel } = event.detail as {
+      x: number;
+      y: number;
+      metresPerPixel: number;
+    };
+    const reach = REACH * metresPerPixel;
+    if (drawing.kind === "scale") {
+      const points = [...drawing.points, [x, y]];
+      this.drawing = { kind: "scale", points };
+      if (points.length === 2) this.naming = { kind: "scale" };
+      return;
+    }
+    const first = drawing.points[0];
+    if (drawing.points.length >= 3 && Math.hypot(x - first[0], y - first[1]) <= reach * 1.3) {
+      this.naming = { kind: "room" };
+      return;
+    }
+    const floor = this.home!.layout.floors.find((f) => f.id === this.floorId);
+    const corners = (floor?.rooms ?? []).flatMap((room) => room.outline ?? []);
+    const last = drawing.points[drawing.points.length - 1];
+    this.drawing = {
+      kind: "room",
+      points: [...drawing.points, snapCorner({ x, y }, last, corners, reach)],
+    };
+  }
+
+  private async saveRoom(event: SubmitEvent, roomId: string): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.target as HTMLFormElement);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const room = this.home!.layout.floors
+      .flatMap((floor) => floor.rooms ?? [])
+      .find((r) => r.id === roomId);
+    if (!room) return;
+    const data: Record<string, unknown> = {};
+    const clear: string[] = [];
+    if (text("name") !== (room.name ?? "")) {
+      if (text("name")) data.name = text("name");
+      else clear.push("name");
+    }
+    if (text("area") !== (room.area ?? "")) {
+      if (text("area")) data.area = text("area");
+      else clear.push("area");
+    }
+    const height = Number(text("height"));
+    if (text("height") && Number.isFinite(height) && height !== room.height) data.height = height;
+    if (!Object.keys(data).length && !clear.length) {
+      this.say("Nothing was changed.");
+      return;
+    }
+    const done = await this.change(async () => {
+      await this.api.run("set_room", { room: roomId, ...data, ...(clear.length ? { clear } : {}) });
+    });
+    if (done) this.say("Saved.");
+  }
+
+  private removeRoom(id: string): void {
+    if (!window.confirm(`Remove the room ${id}?`)) return;
+    void this.change(async () => {
+      await this.api.run("remove", { kind: "room", id });
+      this.selectedRoom = null;
+    });
+  }
+
   private toggleEditing(): void {
     this.editing_layout = !this.editing_layout;
     this.adding = null;
     this.naming = null;
     this.selectedAnchor = null;
+    this.selectedRoom = null;
+    this.drawing = null;
+    this.pictureCard = false;
+    this.movePicture = false;
     if (this.editing_layout) void this.loadUnplaced();
   }
 
@@ -385,13 +586,42 @@ export class LightstagePanel extends LitElement {
   }
 
   private onMoved(event: CustomEvent): void {
-    const { kind, id, dx, dy } = event.detail as {
-      kind: "light" | "anchor" | "fixture";
+    const { kind, id, dx, dy, metresPerPixel } = event.detail as {
+      kind: "light" | "anchor" | "fixture" | "vertex" | "picture";
       id: string;
       dx: number;
       dy: number;
+      metresPerPixel: number;
     };
     const floor = this.home!.layout.floors.find((f) => f.id === this.floorId);
+    if (kind === "picture") {
+      const plan = this.home!.plans[this.floorId ?? ""];
+      if (!plan) return;
+      void this.plan_(() =>
+        this.api.setPlan(this.floorId!, { x: plan.x + dx, y: plan.y + dy }),
+      );
+      return;
+    }
+    if (kind === "vertex") {
+      const room = (floor?.rooms ?? []).find((r) => r.id === this.selectedRoom);
+      const index = Number(id);
+      if (!room?.outline?.[index]) return;
+      // A corner dropped near another room's corner lands on it.
+      const others = (floor?.rooms ?? [])
+        .filter((r) => r.id !== room.id)
+        .flatMap((r) => r.outline ?? []);
+      const moved = snapCorner(
+        { x: room.outline[index][0] + dx, y: room.outline[index][1] + dy },
+        undefined,
+        others,
+        REACH * metresPerPixel,
+      );
+      const outline = room.outline.map((p, i) => (i === index ? moved : p));
+      void this.change(async () => {
+        await this.api.run("set_room", { room: room.id, outline });
+      });
+      return;
+    }
     void this.change(async () => {
       if (kind === "anchor") {
         const anchor = (floor?.anchors ?? []).find((a) => a.id === id);
@@ -469,7 +699,52 @@ export class LightstagePanel extends LitElement {
     const naming = this.naming;
     if (!naming) return;
     const name = String(new FormData(event.target as HTMLFormElement).get("name") ?? "").trim();
+    if (naming.kind === "scale") {
+      const metres = Number(name.replace(",", "."));
+      const plan = this.home!.plans[this.floorId ?? ""];
+      const points = this.drawing?.points ?? [];
+      if (!plan || points.length < 2 || !(metres > 0)) {
+        this.say("Give the length in metres, such as 3.5.", true);
+        return;
+      }
+      const placed = rescaled(plan, points[0], points[1], metres);
+      this.naming = null;
+      this.drawing = null;
+      await this.plan_(() => this.api.setPlan(this.floorId!, placed));
+      this.plan?.fit();
+      return;
+    }
     const id = idFrom(name);
+    if (naming.kind === "floor") {
+      if (!id || this.floorIds.includes(id)) {
+        this.say(id ? `There is already a floor called ${id}.` : "Give the floor a name.", true);
+        return;
+      }
+      this.newFloors = [...this.newFloors, id];
+      this.naming = null;
+      this.editing_layout = true;
+      this.showFloor(id);
+      return;
+    }
+    if (naming.kind === "room") {
+      const outline = this.drawing?.points ?? [];
+      const exists = this.home!.layout.floors.some((f) => (f.rooms ?? []).some((r) => r.id === id));
+      if (!id || exists || outline.length < 3) {
+        this.say(id ? `There is already a room called ${id}.` : "Give the room a name.", true);
+        return;
+      }
+      const made = await this.change(async () => {
+        const data: Record<string, unknown> = { room: id, floor: this.floorId, outline };
+        if (name !== id) data.name = name;
+        await this.api.run("set_room", data);
+      });
+      if (made) {
+        this.naming = null;
+        this.drawing = null;
+        this.selectedRoom = id;
+      }
+      return;
+    }
     if (!id) {
       this.say("Give it a name with at least one letter or digit.", true);
       return;
@@ -634,8 +909,9 @@ export class LightstagePanel extends LitElement {
       return html`<div class="empty"><h2>Lightstage could not load</h2><p>${this.problem}</p></div>`;
     }
     if (!this.home) return html`<div class="empty"><p>Loading…</p></div>`;
-    const floors = this.home.layout.floors;
-    const floor = floors.find((f) => f.id === this.floorId);
+    const floors = this.floorIds;
+    const floor = this.home.layout.floors.find((f) => f.id === this.floorId);
+    const drawing = this.drawing;
     const looks = this.looks();
     return html`
       <header>
@@ -643,21 +919,28 @@ export class LightstagePanel extends LitElement {
           ? html`<button class="icon" aria-label="Menu" @click=${this.toggleMenu}>☰</button>`
           : nothing}
         <h1>Lightstage</h1>
-        ${floors.length > 1
+        ${floors.length > 1 || this.editing_layout
           ? html`<nav aria-label="Floors">
               ${floors.map(
-                (f) =>
+                (id) =>
                   html`<button
-                    class="tab ${f.id === this.floorId ? "on" : ""}"
-                    aria-pressed=${f.id === this.floorId}
-                    @click=${() => {
-                      this.floorId = f.id;
-                      this.selected = null;
-                    }}
+                    class="tab ${id === this.floorId ? "on" : ""}"
+                    aria-pressed=${id === this.floorId}
+                    @click=${() => this.showFloor(id)}
                   >
-                    ${f.name ?? f.id}
+                    ${this.home!.layout.floors.find((f) => f.id === id)?.name ?? id}
                   </button>`,
               )}
+              ${this.editing_layout
+                ? html`<button
+                    class="tab"
+                    aria-label="Add a floor"
+                    title="Add a floor"
+                    @click=${() => (this.naming = { kind: "floor" })}
+                  >
+                    +
+                  </button>`
+                : nothing}
             </nav>`
           : nothing}
         <span class="grow"></span>
@@ -682,16 +965,36 @@ export class LightstagePanel extends LitElement {
                   .selected=${this.selected}
                   .selectedAnchor=${this.selectedAnchor}
                   .editable=${this.editing_layout && !this.adding}
+                  .picture=${this.picture}
+                  .movePicture=${this.movePicture}
+                  .selectedRoom=${this.selectedRoom}
+                  .sketch=${drawing?.points ?? []}
+                  .pointing=${!!drawing && !this.naming}
+                  @plan-tapped=${this.onPointTapped}
+                  @room-selected=${(event: CustomEvent) => {
+                    this.selected = null;
+                    this.selectedAnchor = null;
+                    this.selectedRoom = event.detail.id;
+                  }}
                   @spot-selected=${this.onPlanTap}
                   @anchor-selected=${(event: CustomEvent) => {
                     this.selected = null;
+                    this.selectedRoom = null;
                     this.selectedAnchor = this.editing_layout ? event.detail.id : null;
                   }}
                   @item-moved=${this.onMoved}
                 ></ls-plan>
                 ${this.editing_layout ? this.editBar() : nothing}
-                <div class="mode ${this.previewing || this.adding ? "preview" : ""}">
-                  ${this.adding
+                <div class="mode ${this.previewing || this.adding || drawing ? "preview" : ""}">
+                  ${drawing?.kind === "room"
+                    ? drawing.points.length < 3
+                      ? html`Tap each corner of the room in turn.`
+                      : html`Tap the first corner again, or Finish room, to close it.`
+                    : drawing?.kind === "scale"
+                      ? html`Tap the two ends of something whose length you know.`
+                      : this.movePicture
+                        ? html`Drag the picture into place.`
+                        : this.adding
                     ? html`Tap the plan where the
                       ${this.adding.kind === "anchor" ? "anchor" : "light"} is.`
                     : this.previewing
@@ -706,11 +1009,20 @@ export class LightstagePanel extends LitElement {
             : html`<div class="empty">
                 <h2>No layout yet</h2>
                 <p>
-                  Lightstage needs to know where the lights are. An agent can set a home up with
-                  you through the Lightstage tools, or you can try the made-up example house by
-                  removing Lightstage and adding it again with the example house ticked.
+                  Lightstage needs to know where the lights are. Start a floor to draw its rooms
+                  here, over a floor plan picture if you have one. An agent can also set a home up
+                  with you through the Lightstage tools.
                 </p>
-                <p>Drawing a layout here is not built yet.</p>
+                <p>
+                  <button class="primary" @click=${() => (this.naming = { kind: "floor" })}>
+                    Start a floor
+                  </button>
+                </p>
+                <p class="hint">
+                  To try the made-up example house instead, remove Lightstage and add it again
+                  with the example house ticked.
+                </p>
+                ${this.naming?.kind === "floor" ? this.namingCard() : nothing}
               </div>`}
         </section>
         <aside>${this.editing_layout ? this.editCard() : nothing} ${this.scenesCard()}</aside>
@@ -791,26 +1103,74 @@ export class LightstagePanel extends LitElement {
   /** In edit mode: the form for whatever is selected, beside the plan. */
   private editCard() {
     if (this.naming) return this.namingCard();
+    if (this.selectedRoom) return this.roomForm();
     if (this.selectedAnchor) return this.anchorCard();
     const spot = this.home!.spots.find((s) => s.label === this.selected);
     if (spot) return this.spotForm(spot);
+    if (this.pictureCard) return this.pictureForm();
     return html`<div class="card editcard">
       <h2>Editing the layout</h2>
       <p class="hint">
         Drag a light or an anchor to move it. Drag a fixture's name to move all of its lights
-        together. Tap a light to describe it, choose its bulb or remove it.
+        together. Tap a light to describe it, choose its bulb or remove it. Tap a room's name to
+        reshape or describe the room.
       </p>
       <p class="hint">Every change is checked and saved as you make it. Undo takes the last one back.</p>
     </div>`;
   }
 
   private editBar() {
+    const drawing = this.drawing;
+    if (drawing) {
+      return html`<div class="editbar">
+        ${drawing.kind === "room"
+          ? html`<button
+                class="primary"
+                ?disabled=${drawing.points.length < 3}
+                @click=${() => (this.naming = { kind: "room" })}
+              >
+                Finish room
+              </button>
+              <button
+                ?disabled=${!drawing.points.length}
+                @click=${() =>
+                  (this.drawing = { kind: "room", points: drawing.points.slice(0, -1) })}
+              >
+                Back one corner
+              </button>`
+          : nothing}
+        <button
+          @click=${() => {
+            this.drawing = null;
+            this.naming = null;
+          }}
+        >
+          Cancel
+        </button>
+      </div>`;
+    }
+    // Lights and anchors go on a floor that has a room.
+    const noFloor = !this.floorInLayout;
     return html`<div class="editbar">
-      <button ?disabled=${this.busy} @click=${() => (this.adding = { kind: "light" })}>
+      <button ?disabled=${this.busy || noFloor} @click=${() => (this.adding = { kind: "light" })}>
         Add light
       </button>
-      <button ?disabled=${this.busy} @click=${() => (this.adding = { kind: "anchor" })}>
+      <button ?disabled=${this.busy || noFloor} @click=${() => (this.adding = { kind: "anchor" })}>
         Add anchor
+      </button>
+      <button ?disabled=${this.busy} @click=${() => this.startDrawing("room")}>Add room</button>
+      <button
+        class=${this.pictureCard ? "pressed" : ""}
+        aria-pressed=${this.pictureCard}
+        @click=${() => {
+          this.pictureCard = !this.pictureCard;
+          this.movePicture = false;
+          this.selected = null;
+          this.selectedAnchor = null;
+          this.selectedRoom = null;
+        }}
+      >
+        Plan image
       </button>
       <button ?disabled=${this.busy || !this.undo.length} @click=${this.undoLast}>Undo</button>
       ${this.adding
@@ -819,32 +1179,161 @@ export class LightstagePanel extends LitElement {
     </div>`;
   }
 
+  private pictureForm() {
+    const plan = this.floorId ? this.home!.plans[this.floorId] : undefined;
+    const choose = html`<label class="file">
+      <span class="button ${plan ? "" : "primary"}">${plan ? "Replace the picture" : "Choose a picture"}</span>
+      <input type="file" accept="image/png,image/jpeg,image/webp" @change=${this.onPictureChosen} />
+    </label>`;
+    return html`<div class="card editcard">
+      <div class="row">
+        <h2>Plan image for ${this.floorId}</h2>
+        <button class="icon" aria-label="Close" @click=${() => (this.pictureCard = false)}>×</button>
+      </div>
+      ${plan
+        ? html`<p class="hint">
+              Draw rooms over it with Add room. One pixel is
+              ${(plan.metres_per_pixel * 100).toFixed(2)} cm.
+            </p>
+            <div class="buttons">
+              <button class="primary" @click=${() => this.startDrawing("scale")}>Set the scale</button>
+              <button
+                class=${this.movePicture ? "pressed" : ""}
+                aria-pressed=${this.movePicture}
+                @click=${() => (this.movePicture = !this.movePicture)}
+              >
+                ${this.movePicture ? "Done moving" : "Move the picture"}
+              </button>
+            </div>
+            <label>
+              How strongly it shows
+              <input
+                type="range"
+                min="0.1"
+                max="1"
+                step="0.05"
+                .value=${String(plan.opacity)}
+                @change=${(event: Event) =>
+                  this.plan_(() =>
+                    this.api.setPlan(this.floorId!, {
+                      opacity: Number((event.target as HTMLInputElement).value),
+                    }),
+                  )}
+              />
+            </label>
+            <div class="buttons">
+              ${choose}
+              <button class="plain" ?disabled=${this.busy} @click=${this.removePicture}>
+                Remove the picture
+              </button>
+            </div>`
+        : html`<p class="hint">
+              A floor plan, or a top-down picture from a scan, to draw rooms over. PNG, JPEG or
+              WebP, up to 12 MB.
+            </p>
+            <div class="buttons">${choose}</div>`}
+      <p class="hint">
+        The picture stays in Home Assistant and only administrators can see it. It is deleted if
+        Lightstage is removed.
+      </p>
+    </div>`;
+  }
+
+  private roomForm() {
+    const id = this.selectedRoom!;
+    const room = this.home!.layout.floors.flatMap((floor) => floor.rooms ?? []).find((r) => r.id === id);
+    if (!room) return nothing;
+    const areas = Object.values(this._hass?.areas ?? {}).sort((a, b) => a.name.localeCompare(b.name));
+    return keyed(
+      `${id}|${this.undo.length}`,
+      html`<form class="card editcard" @submit=${(event: SubmitEvent) => this.saveRoom(event, id)}>
+        <div class="row">
+          <h2>Room: ${room.name ?? room.id}</h2>
+          <button type="button" class="icon" aria-label="Close" @click=${() => (this.selectedRoom = null)}>
+            ×
+          </button>
+        </div>
+        <p class="hint">Drag a corner on the plan to reshape it. <code>${room.id}</code></p>
+        <div class="pair">
+          <label>Name <input name="name" value=${room.name ?? ""} placeholder=${room.id} autocomplete="off" /></label>
+          <label>
+            Ceiling, m
+            <input name="height" type="number" step="0.01" min="0.5" max="20" value=${room.height ?? ""} placeholder="2.4" />
+          </label>
+        </div>
+        <label>
+          Home Assistant area
+          <select name="area">
+            <option value="">None</option>
+            ${room.area && !areas.some((a) => a.area_id === room.area)
+              ? html`<option value=${room.area} selected>${room.area}</option>`
+              : nothing}
+            ${areas.map(
+              (area) =>
+                html`<option value=${area.area_id} ?selected=${area.area_id === room.area}>
+                  ${area.name}
+                </option>`,
+            )}
+          </select>
+        </label>
+        <p class="hint">With an area, identifying bulbs can offer the lights in it that are not placed yet.</p>
+        <div class="buttons">
+          <button class="primary" ?disabled=${this.busy}>Save</button>
+          <button type="button" class="plain" ?disabled=${this.busy} @click=${() => this.removeRoom(id)}>
+            Remove
+          </button>
+        </div>
+      </form>`,
+    );
+  }
+
   private namingCard() {
     const naming = this.naming!;
+    const words = {
+      light: { title: "New light", ask: "What is it called?", example: "Floor lamp" },
+      anchor: { title: "New anchor", ask: "What is it called?", example: "Armchair" },
+      room: { title: "New room", ask: "What is the room called?", example: "Kitchen" },
+      floor: { title: "New floor", ask: "A short name for the floor", example: "ground" },
+      scale: { title: "Set the scale", ask: "How long is that, in metres?", example: "3.5" },
+    }[naming.kind];
+    const cancel = (): void => {
+      this.naming = null;
+      if (naming.kind === "scale") this.drawing = null;
+    };
     return html`<form class="card editcard" @submit=${this.addNamed}>
       <div class="row">
-        <h2>New ${naming.kind}</h2>
-        <button type="button" class="icon" aria-label="Cancel" @click=${() => (this.naming = null)}>
-          ×
-        </button>
+        <h2>${words.title}</h2>
+        <button type="button" class="icon" aria-label="Cancel" @click=${cancel}>×</button>
       </div>
       <label>
-        What is it called?
+        ${words.ask}
         <input
           name="name"
           required
           autocomplete="off"
-          placeholder=${naming.kind === "light" ? "Floor lamp" : "Armchair"}
+          inputmode=${naming.kind === "scale" ? "decimal" : "text"}
+          placeholder=${words.example}
         />
       </label>
       <p class="hint">
-        At ${naming.x}, ${naming.y} m, marked as estimated.
         ${naming.kind === "light"
-          ? "It has no bulb yet: choose one after adding it."
-          : "Scenes can aim at an anchor: nearest to it, away from it."}
+          ? html`At ${naming.x}, ${naming.y} m, marked as estimated. It has no bulb yet: choose
+              one after adding it.`
+          : naming.kind === "anchor"
+            ? html`At ${naming.x}, ${naming.y} m, marked as estimated. Scenes can aim at an
+                anchor: nearest to it, away from it.`
+            : naming.kind === "room"
+              ? html`${this.drawing?.points.length ?? 0} corners. Its ceiling height and Home
+                  Assistant area can be set afterwards.`
+              : naming.kind === "floor"
+                ? html`The floor is kept once it has its first room.`
+                : html`The picture is resized so that the two points are this far apart. The
+                    first point stays where it is.`}
       </p>
       <div class="buttons">
-        <button class="primary" ?disabled=${this.busy}>Add</button>
+        <button class="primary" ?disabled=${this.busy}>
+          ${naming.kind === "scale" ? "Set" : "Add"}
+        </button>
       </div>
     </form>`;
   }
@@ -1241,6 +1730,45 @@ export class LightstagePanel extends LitElement {
     }
     .editcard {
       border-color: var(--primary-color, #03a9f4);
+      text-align: left;
+    }
+    button.pressed {
+      border-color: var(--primary-color, #03a9f4);
+      box-shadow: inset 0 0 0 1px var(--primary-color, #03a9f4);
+    }
+    label.file {
+      flex: none;
+      margin: 0;
+      cursor: pointer;
+    }
+    label.file input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      font-size: 14px;
+      color: var(--primary-text-color, #212121);
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-height: 36px;
+      box-sizing: border-box;
+    }
+    .button.primary {
+      background: var(--primary-color, #03a9f4);
+      border-color: var(--primary-color, #03a9f4);
+      color: var(--text-primary-color, #fff);
+    }
+    label.file:focus-within .button {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+    input[type="range"] {
+      accent-color: var(--primary-color, #03a9f4);
     }
     .editcard h2 {
       margin-bottom: 6px;

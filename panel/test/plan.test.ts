@@ -8,9 +8,11 @@ import {
   inside,
   liveLook,
   pan,
+  rescaled,
   roomAt,
   shifted,
   shortLabel,
+  snapCorner,
   toFloor,
   zoomAt,
 } from "../src/plan";
@@ -150,5 +152,45 @@ describe("editing", () => {
     assert.equal(idFrom("Floor lamp"), "floor_lamp");
     assert.equal(idFrom("  Café  n°2! "), "cafe_n_2");
     assert.equal(idFrom("???"), "");
+  });
+});
+
+describe("drawing rooms", () => {
+  const corners = [[0, 0], [4, 0], [4, 3]];
+  it("lands a tap on a corner that is already there", () => {
+    assert.deepEqual(snapCorner({ x: 3.93, y: 0.08 }, [1, 1], corners, 0.15), [4, 0]);
+  });
+  it("picks the nearest of two corners in reach", () => {
+    assert.deepEqual(snapCorner({ x: 4.05, y: 2.9 }, undefined, [[4, 3], [4.1, 2.9]], 0.3), [4.1, 2.9]);
+  });
+  it("squares a wall that is nearly level or nearly upright", () => {
+    assert.deepEqual(snapCorner({ x: 7.012, y: 2.06 }, [5, 2], [], 0.1), [7.01, 2]);
+    assert.deepEqual(snapCorner({ x: 5.07, y: 6.004 }, [5, 2], [], 0.1), [5, 6]);
+  });
+  it("leaves a slanted wall alone, to the centimetre", () => {
+    assert.deepEqual(snapCorner({ x: 6.337, y: 3.501 }, [5, 2], [], 0.1), [6.34, 3.5]);
+    assert.deepEqual(snapCorner({ x: 1.234, y: 5.678 }, undefined, [], 0.1), [1.23, 5.68]);
+  });
+});
+
+describe("the scale of a plan image", () => {
+  it("comes from one known length, and the first point stays put", () => {
+    // Drawn 2 m apart, really 5 m: everything grows 2.5 times about (1, 1).
+    const placed = rescaled({ x: 0, y: 0, metres_per_pixel: 0.01 }, [1, 1], [3, 1], 5);
+    close(placed.metres_per_pixel, 0.025);
+    close(placed.x, -1.5);
+    close(placed.y, -1.5);
+    // The first point is over the same pixel as before.
+    close((1 - placed.x) / placed.metres_per_pixel, (1 - 0) / 0.01);
+  });
+  it("ignores a length that makes no sense", () => {
+    const before = { x: 2, y: 3, metres_per_pixel: 0.02 };
+    assert.deepEqual(rescaled(before, [1, 1], [1, 1], 5), before);
+    assert.deepEqual(rescaled(before, [1, 1], [2, 1], 0), before);
+  });
+  it("makes room on the plan for the picture", () => {
+    const b = floorBounds(floor, [], [[-3, -2], [9, 7]]);
+    close(b.x, -3.7);
+    close(b.y + b.h, 7.7);
   });
 });

@@ -285,6 +285,19 @@ and works the same at a desk.
   two operations, checked and saved at once, and Undo puts the previous
   layout back. Something placed by a tap is marked `estimated`; dragging
   does not change that mark, which the person sets.
+- **A plan image is an aid, not part of the layout.** A person uploads a
+  picture of a floor (PNG, JPEG or WebP; not SVG, which can carry scripts),
+  taps the two ends of something whose length they know and types the
+  length, and draws rooms over it. The picture is a file in Home Assistant's
+  storage folder, fetched only by signed-in administrators, never cached by
+  the browser, and deleted with Lightstage. Where it sits and the size of a
+  pixel are kept beside the layout, not in it: the layout format is
+  unchanged, and scenes and agents never need the picture.
+- **Rooms are drawn corner by corner.** A tap near an existing corner lands
+  on it, so rooms share walls exactly, and a wall that is nearly level or
+  nearly upright is made so. A floor exists once it has a room. Corners of a
+  drawn room can be dragged; adding or removing a corner means drawing the
+  room again.
 - **Scenes are written as text** in the panel, with the check and the
   preview updating as you type. A scene editor with controls is not planned
   for this stage: the format is small, and an agent writes it well.
@@ -363,7 +376,7 @@ spots are added on top by drawing or description.
 
 ## Privacy and safety
 
-- A layout is a floor plan. It stays in Home Assistant's storage. Exports and
+- A layout is a floor plan, and so is a plan image. They stay in Home Assistant's storage. Exports and
   preview files say what they contain. The repository holds only a made-up
   example house, and checks reject anything that looks like a real layout.
 - The panel and actions are for administrators.
