@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .draft import draft_layout, layout_text, save_crops, save_labelled, save_view
 from .glb import ScanError, read_glb
+from .roomplan import read_roomplan, roomplan_layout
 from .shapes import find_lights, find_outline, washed_out
 from .views import find_frame, render
 
@@ -86,6 +87,51 @@ def mesh(args: argparse.Namespace) -> str:
     return "\n".join(lines)
 
 
+_ROOMPLAN_HEADER = """\
+# A draft layout from an Apple RoomPlan scan, made by lightstage_scan.
+#
+# It has the rooms, their heights, and an anchor for each door, window and
+# piece of furniture RoomPlan found. RoomPlan knows nothing about lights:
+# add them in the Lightstage panel. Rename the rooms and anchors as you like.
+#
+# This file describes a home. Keep it private.
+"""
+
+
+def roomplan(args: argparse.Namespace) -> str:
+    """Process a RoomPlan export. Returns what to tell the person."""
+    import yaml
+
+    rooms = read_roomplan(args.scan)
+    doc, notes = roomplan_layout(rooms, args.floor_id, align=not args.no_align)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    text = yaml.safe_dump(doc, sort_keys=False, default_flow_style=None)
+    (out / "layout.yaml").write_text(_ROOMPLAN_HEADER + text)
+    lines = []
+    for floor in doc["floors"]:
+        for room in floor["rooms"]:
+            height = f", ceiling {room['height']} m" if "height" in room else ""
+            corners = len(room["outline"])
+            lines.append(
+                f"{room['id']} on floor {floor['id']}: {corners} corners{height}"
+            )
+        anchors = [anchor["id"] for anchor in floor.get("anchors") or []]
+        if anchors:
+            lines.append(f"Anchors on floor {floor['id']}: {', '.join(anchors)}")
+    lines += notes
+    lines += [
+        "",
+        f"Written to {out / 'layout.yaml'}.",
+        "It has no lights: RoomPlan does not see them.",
+        "Next, in the Lightstage panel: Edit layout, Bring in a layout file, then add",
+        "the lights.",
+        "",
+        "This file describes a home. Keep it private.",
+    ]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="lightstage_scan",
@@ -120,6 +166,15 @@ def main(argv: list[str] | None = None) -> int:
         help="do not turn the scan to square its walls",
     )
     one.set_defaults(run=mesh)
+    two = kinds.add_parser(
+        "roomplan",
+        help="an Apple RoomPlan export as JSON (a CapturedRoom or CapturedStructure)",
+    )
+    two.add_argument("scan", help="the .json file")
+    two.add_argument("--out", default="scan-out", help="folder to write to")
+    two.add_argument("--floor-id", default="ground", help="the floor's ID (ground)")
+    two.add_argument("--no-align", action="store_true", help="do not turn the scan")
+    two.set_defaults(run=roomplan)
     args = parser.parse_args(argv)
     try:
         print(args.run(args))

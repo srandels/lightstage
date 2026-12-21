@@ -44,11 +44,32 @@ Then:
    tape measure.
 4. Match bulbs to spots in the panel.
 
+## An Apple RoomPlan export (JSON)
+
+RoomPlan is the room scanner in iPhones and iPads with LiDAR. Apps that use
+it can save the result as JSON, a `CapturedRoom` or a `CapturedStructure`.
+
+```bash
+python -m lightstage_scan roomplan ~/scans/Room.json --out ~/scans/room
+```
+
+It writes `layout.yaml` with each room's real outline, whatever its shape,
+its ceiling height, and an anchor for each door, window and piece of
+furniture RoomPlan found (`sofa`, `table`, `television`, `door_2`). Rooms
+are named from RoomPlan's own labels (`living_room`, `kitchen`) and squared
+to the plan. RoomPlan knows nothing about lights, so the layout has none:
+bring the file into the panel and add them there.
+
+The shape of the JSON was taken from real exports of iOS 17 and later
+(version 2), and the importer was run on several. A structure of more than
+one room was seen only once, and the older version 1 never: tell us if
+yours does not read.
+
 ## What it does not do
 
 - More than one storey in a scan. Scan and process each floor on its own, and
   give each a `--floor-id`.
-- Divide the space into rooms, or find furniture. The walls and floor
+- From a mesh: divide the space into rooms, or find furniture. The walls and floor
   pictures are there for you to do that over.
 - Read compressed meshes (Draco, meshopt). It says so and stops.
 

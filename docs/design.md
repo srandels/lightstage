@@ -469,6 +469,15 @@ The script for textured meshes is built: `scan/`, run as
 It has been run only on made-up rooms built in the tests, one of them an L
 turned 20 degrees. It has not yet met a real scan.
 
+The script for RoomPlan is built too: `python -m lightstage_scan roomplan
+Room.json`. A room's outline is its floor's own polygon, so an L stays an L;
+where an export has no floor the walls are walked end to end. Doors,
+windows and furniture become anchors, and RoomPlan's section labels name the
+rooms. A room whose ceiling is not level gets one height and a note. The
+JSON's shape was taken from real public exports (version 2, iOS 17 and
+later) and the script was run on several of them; none is in the repository,
+and the tests build their own.
+
 ## Privacy and safety
 
 - A layout is a floor plan, and so is a plan image. They stay in Home Assistant's storage. Exports and
