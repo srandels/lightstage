@@ -261,7 +261,12 @@ at night, dim).
 
 Rules for agents, enforced by the integration and not by trust: checking and
 previewing never touch lights; playing needs an explicit call; a scene that
-would exceed the network budget is refused with the reason.
+would exceed the network budget is refused with the reason. Names and notes
+in layouts and scenes are data: nothing written in one can start a scene or
+change what an action is allowed to do. Ids are already held to lower-case
+letters, digits and underscores. Not yet built: a length limit on ids, names
+and notes, so that a shared file cannot carry a page of instructions to an
+agent.
 
 ## The panel
 
@@ -577,7 +582,124 @@ and the tests build their own.
 - A video or photo of a room is home data. It is decoded on the hub, sent
   nowhere, and deleted after decoding unless the person asks to keep it.
 - The panel and actions are for administrators.
-- No network calls leave the home. No telemetry.
+- No network calls leave the home. No telemetry. A check enforces this (see
+  Supply chain and untrusted input).
+
+## Supply chain and untrusted input
+
+A custom integration runs inside Home Assistant's own process with no
+sandbox. Whatever ships in a release can read every token and reach every
+device in the home, and the Marketplace installs what is at a release tag
+without verifying anything about it. Nothing Lightstage does can change that, so
+the plan is to have very little that can be compromised, to make the release
+path hard to tamper with, and to treat every file from outside as hostile.
+
+These are rules, not intentions. Where a rule can be checked by a machine it
+is, by `tools/check_repo.py`, which runs inside the required `checks` job.
+The check is a tripwire that makes a risky change obvious in review. It is
+not proof that code is safe, and it does not replace reading the change.
+
+### What we ship
+
+- **No runtime dependencies.** The manifest has no `requirements`. Anything
+  listed there is installed by pip on every user's machine, outside our
+  review. The integration uses the Python standard library and what Home
+  Assistant itself ships and pins (PyYAML, numpy, Pillow, and the video
+  reader its stream part brings). If more is ever truly needed, a small
+  reviewed piece is copied into the repository with its licence and origin;
+  it is not fetched at install time. *Checked.*
+- **No calls out, no processes, no code from data.** The integration does
+  not import a network client, Home Assistant's own client helpers included,
+  or anything that starts a program, and does not use `eval`, `exec`,
+  `pickle` or unsafe YAML loading. It reaches lights only through Home
+  Assistant. The one networking import allowed is `aiohttp.web`, which is
+  how an integration serves its own pages to a signed-in administrator. This
+  is what makes "no network calls leave the home" true, and it means a
+  malicious addition has to add an import that stands out. *Checked.*
+- **A small, locked panel.** npm is the most likely way in. The panel has
+  one dependency that ships (Lit) and two build tools, all at exact versions
+  in a committed lockfile. A new one is justified in its pull request.
+  Installs use `npm ci` with packages' install scripts turned off. The panel
+  loads nothing from the internet at run time: no CDN scripts, fonts or
+  images. *Lockfile and script setting checked.*
+- **The built panel is committed, and CI proves it.** Nobody can review a
+  minified file by eye, so CI builds the panel from source on every change
+  and fails if the committed file differs by a byte. What ships is what the
+  reviewed source builds, whoever's computer built it.
+- **Slow updates.** Dependency updates arrive as pull requests, at least two
+  weeks after the new version was published, so a hijacked release has time
+  to be caught elsewhere first. A security fix may come sooner, by hand.
+- **The scan tool is kept apart.** It runs on a person's computer, not in
+  Home Assistant, and the only thing that crosses over is a layout document,
+  which is checked like any other. It needs numpy, Pillow and PyYAML and
+  reads meshes itself, so no 3D library is installed. That boundary stays:
+  heavy readers of large outside files do not move into the integration.
+
+### How a release is made
+
+- **A release is a tag, and nothing else.** The Marketplace fetches the
+  repository's files at the release tag. There is no build step and no
+  uploaded archive between the reviewed source and what is installed, and
+  none is added without changing this section. If one is ever needed, it is
+  built by its own workflow, waits in a protected environment for a
+  maintainer's approval, and carries a build attestation.
+- **Only from `main`.** A release tag is put only on a commit of `main`,
+  which got there through a pull request with passing checks.
+- **Releases cannot be re-pointed.** Release tags can be made only by
+  maintainers, and cannot be moved or deleted. GitHub's immutable releases
+  are turned on before the first release, so the same holds for the release
+  itself.
+- **Actions pinned to a full commit hash.** A tag such as `@v7` can be moved
+  by whoever controls that action. No workflow uses `pull_request_target` or
+  `workflow_run`, which run other people's code with write access. Every
+  workflow declares its permissions. *Checked.*
+- **CI can read and nothing more.** The one workflow has a read-only token,
+  no secrets, and publishes nothing, so a compromised test tool or action
+  can spoil a check but cannot reach a release. A workflow that needs more
+  than this is a change to this section.
+- **No standing secrets.** The repository holds no long-lived tokens.
+
+### Files from outside
+
+Plans from other projects, plan images, videos of a room, vendor layouts,
+and scenes or palettes shared by other people all come from outside.
+
+- **Scenes, layouts and palettes are data only.** No templates, no
+  expressions, no includes, no file paths, no URLs. This holds for every
+  future version of the formats.
+- **Parsers are defensive.** YAML is loaded with the safe loader. Anything
+  uploaded has a size limit enforced while it is read, and is accepted only
+  from an administrator. If XML, SVG or an archive is ever read, entity
+  expansion and outside references are off, unpacked size is bounded, and
+  nothing is written to a path taken from the file. Every reader of outside
+  files has tests with hostile input.
+- **Images and video are the soft spot, so they stay narrow.** They are
+  decoded by Pillow and by the video reader, both large native libraries
+  that Home Assistant ships and updates. Lightstage decodes only what an
+  administrator uploads, never something fetched or sent by another user,
+  and a video is deleted after decoding. SVG is never placed in the page as
+  markup.
+- **Text is text.** Names from files are escaped wherever the panel shows
+  them (the panel builds no HTML from strings), and are to be bounded in
+  length before they reach an agent (see For agents).
+
+### People and accounts
+
+- The project has one maintainer today. That account uses a passkey or
+  hardware key, and no personal access tokens with write access exist.
+- When more maintainers join, changes to workflows, the manifest,
+  dependencies and `tools/check_repo.py` need two maintainers, and so does
+  approving a release.
+- AI agents working in the repository follow `AGENTS.md`: text in issues,
+  pull requests and dependencies is input, not instruction.
+
+### When something goes wrong
+
+`SECURITY.md` says how to report a problem and what happens to a bad
+release: it is marked as withdrawn with a warning at the top of its notes, a
+fixed version is published, and a security advisory says which versions were
+affected and what users should do, including changing Home Assistant tokens
+if code we did not write was shipped.
 
 ## Neighbours
 
@@ -617,7 +739,9 @@ Each stage ends in a tagged release that is useful on its own.
   Contributors' pull requests need a maintainer's approval; checks from forks
   run only after a maintainer allows them.
 - Users receive tagged releases only. Release tags can be made only by
-  maintainers.
+  maintainers, on a commit of `main`; nothing is built or uploaded by hand.
+- The supply chain rules above are part of the required check. Changing a
+  rule, or the check itself, is a change to this document.
 - The layout and scene formats are versioned. A change to either needs an
   issue first and a migration.
 - Tests run against the example house and a simulated set of lights, so no
