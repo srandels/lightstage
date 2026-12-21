@@ -1,0 +1,16 @@
+# Updates arrive as pull requests, and only after a release has been public
+# for two weeks, so a hijacked release has time to be caught by others first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: npm
+    directory: /panel
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

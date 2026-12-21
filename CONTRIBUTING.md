@@ -22,6 +22,27 @@ people's homes.
 - Keep a pull request to one change. Add or update tests with it.
 - Say in the description how you tested it, and on what kind of lights.
 
+## Dependencies and other things that run in people's homes
+
+Lightstage runs inside Home Assistant with full access to the home, so the
+project keeps what it ships very small. The reasons are in
+[`docs/design.md`](docs/design.md), "Supply chain and untrusted input". In
+short:
+
+- Do not add Python packages. The manifest's `requirements` stays empty.
+- Do not add calls out to the network, subprocesses, `eval`, `exec` or
+  `pickle` to the integration.
+- A new npm package for the panel needs a sentence in the pull request on
+  why it is needed and what else was considered. Commit the lockfile and
+  the rebuilt panel file.
+- In workflows, pin every action to a full commit hash, with the version in
+  a comment.
+- Code that reads a file from outside (a scan, a plan, a shared scene) comes
+  with tests that feed it hostile input.
+
+`python tools/check_repo.py` checks what a machine can check. It runs in
+CI; run it yourself before you push.
+
 ## Privacy
 
 A layout is a floor plan of a home. Do not attach real layouts, preview files
