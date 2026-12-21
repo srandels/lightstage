@@ -34,7 +34,9 @@ Then:
 
 1. Check every label against the room. A bright patch can be a light, a
    skylight or glare, and only you know. Remove what is not a light.
-2. Give `layout.yaml` to Lightstage with the `set_layout` action.
+2. In the Lightstage panel, choose Edit layout, then Bring in a layout file,
+   and pick `layout.yaml`. Its floor joins the floors already there. (The
+   `set_layout` action with `keep_other_floors` does the same.)
 3. In the Lightstage panel, add `walls.png` as the floor's plan image. At the
    default scale it is already the right size and in the right place. Divide
    the space into rooms over it, and add what the scan cannot see: hanging

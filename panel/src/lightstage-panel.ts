@@ -489,6 +489,35 @@ export class LightstagePanel extends LitElement {
     void this.plan_(() => this.api.uploadPlan(floor, file));
   }
 
+  /** Bring in a layout file: its floors replace or join the ones here. */
+  private onLayoutChosen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      this.say("That file is too big to be a layout.", true);
+      return;
+    }
+    void file.text().then(async (layout) => {
+      const done = await this.change(async () => {
+        await this.api.run("set_layout", { layout, keep_other_floors: true });
+      });
+      if (done) {
+        this.editing_layout = true;
+        void this.loadUnplaced();
+        this.say("The layout file was brought in. Undo takes it back.");
+      }
+    });
+  }
+
+  private layoutFile(label: string) {
+    return html`<label class="file">
+      <span class="button">${label}</span>
+      <input type="file" accept=".yaml,.yml,.json,text/yaml,application/json" @change=${this.onLayoutChosen} />
+    </label>`;
+  }
+
   private removePicture(): void {
     const floor = this.floorId;
     if (!floor || !window.confirm("Remove this floor's plan image? The rooms and lights stay.")) {
@@ -1217,9 +1246,11 @@ export class LightstagePanel extends LitElement {
                     Start a floor
                   </button>
                 </p>
+                <p>${this.layoutFile("Bring in a layout file")}</p>
                 <p class="hint">
-                  To try the made-up example house instead, remove Lightstage and add it again
-                  with the example house ticked.
+                  A layout file comes from the scan tool, from an agent or from another
+                  Lightstage. To try the made-up example house instead, remove Lightstage and
+                  add it again with the example house ticked.
                 </p>
                 ${this.naming?.kind === "floor" ? this.namingCard() : nothing}
               </div>`}
@@ -1417,6 +1448,10 @@ export class LightstagePanel extends LitElement {
         To find out which bulb is at which light, tap a light and choose Find its bulbs.
       </p>
       <p class="hint">Every change is checked and saved as you make it. Undo takes the last one back.</p>
+      <div class="buttons">${this.layoutFile("Bring in a layout file")}</div>
+      <p class="hint">
+        Its floors replace the floors here that have the same name, and join the others.
+      </p>
     </div>`;
   }
 
@@ -2099,6 +2134,8 @@ export class LightstagePanel extends LitElement {
       box-shadow: inset 0 0 0 1px var(--primary-color, #03a9f4);
     }
     label.file {
+      display: inline-flex;
+      width: auto;
       flex: none;
       margin: 0;
       cursor: pointer;
