@@ -441,6 +441,29 @@ during the correction round.
 RoomPlan exports give rooms, heights and openings directly but no lights, so
 spots are added on top by drawing or description.
 
+The script for textured meshes is built: `scan/`, run as
+`python -m lightstage_scan mesh scan.glb`. What it settled:
+
+- **It needs numpy and Pillow, and no 3D library.** It reads `.glb` itself.
+  A compressed mesh is refused in words, not unpacked.
+- **The scan is put into the layout's axes for the person.** The floor and
+  ceiling are the two largest level surfaces a room's height apart. The scan
+  is turned so its walls run square to the picture, and the plan's corner is
+  the scan's corner, so the walls picture dropped into the panel as a plan
+  image is already the right size and in the right place.
+- **Rooms are not traced automatically.** The script gives one outline of the
+  whole scanned space, following its real shape, taken from the ceiling
+  because furniture hides the floor. A person divides it into rooms in the
+  panel over the walls picture. Tracing rooms from walls by program is
+  unreliable where a doorway is wide or a wall is glass.
+- **Bright patches are sorted, not judged.** Small round ones are proposed as
+  lights; large or long ones are set aside and still labelled, because the
+  person may know better. Each has a crop to look at.
+- **One storey at a time.**
+
+It has been run only on made-up rooms built in the tests, one of them an L
+turned 20 degrees. It has not yet met a real scan.
+
 ## Privacy and safety
 
 - A layout is a floor plan, and so is a plan image. They stay in Home Assistant's storage. Exports and

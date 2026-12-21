@@ -8,3 +8,8 @@ home-assistant-frontend==20261125.7
 # The test plugin patches this library but does not pin it, and a later
 # release broke that. This is the version this Home Assistant pins.
 habluetooth==7.2.1
+# What the scan tool in scan/ needs. Home Assistant already brings these;
+# they are named so that its tests do not depend on that.
+numpy
+Pillow
+PyYAML
