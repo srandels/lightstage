@@ -41,7 +41,8 @@ which bulb is where by showing each in a different colour.
 | | |
 |---|---|
 | Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a panel in Home Assistant's sidebar, a made-up example house with simulated lights |
-| Not built yet | Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
+| Being built | Stage 3, importers. A script that turns a textured 3D scan (`.glb`) into pictures to check, proposed light spots and a draft layout is in [`scan/`](scan/README.md); it has not yet met a real scan |
+| Not built yet | Importers for Apple RoomPlan, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
 | Tried on | Simulated lights only, in tests and in a local Home Assistant 2026.12. The player's manners come from a private predecessor that ran on real Zigbee bulbs, but this code has not yet driven real ones. Treat it as early |
 
 The plan is in [`docs/design.md`](docs/design.md).
