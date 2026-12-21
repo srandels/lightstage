@@ -336,12 +336,7 @@ All routes write the same document, and all can be mixed.
 | 3D scan import | A textured mesh (`.glb`, such as a Polycam export) or an Apple RoomPlan export (USDZ or JSON) becomes rooms, heights and proposed light spots, which a person confirms | 3 |
 | Existing plans | Light positions from an ha-floorplan SVG, Spatial Context, Device Floorplan | 3 |
 | Vendor layouts | Positions already entered elsewhere: Hue entertainment areas, Nanoleaf panels | 3 |
-| Camera identification | Point a phone at the room while lights blink in turn; positions are found from the video | 4, research |
-
-Camera identification is the least certain. Hue does it in a native app with
-the phone's motion tracking. From a browser panel it may need a companion
-route, and it will be a research spike before it is a promise. Identifying by
-colour covers the need until then.
+| Camera identification | Film the room on a phone while the lights run a coded pattern; which bulb is which is read from the video. See [Camera identification](#camera-identification) | 4, after a phone test |
 
 ### The setup method
 
@@ -366,6 +361,65 @@ layout of a real home was made this way, and the skill teaches it.
    are put back afterwards.
 5. **Roles.** Guessed from the fixture and name, then read back to the person
    to correct.
+
+### Camera identification
+
+Planned for stage 4, and not built. What follows comes from a desk
+investigation in December 2026. Nothing in it has been run on a phone, so the
+first step is a phone test, and this section changes with what that finds.
+
+**What a camera can and cannot do here.**
+
+| Job | How | Outlook |
+|---|---|---|
+| Say which bulb is which | The lights step through a coded pattern of on, off or colour. Frames are compared to see which bright spot carried which code. About five steps cover 24 bulbs | Feasible |
+| Place ceiling lights roughly | One photo of a room. The person taps the ceiling's corners, and the room's known outline turns spots in the photo into positions, marked `estimated` | Perhaps: accuracy is unknown |
+| Walk around and get positions in 3D, as the Hue app does | Needs the browser's AR feature | No: iPhone Safari does not have it. The 3D scan import covers this need |
+
+So the camera is a faster way to do step 4 of the setup method, matching
+bulbs to spots. It is not a way to get a layout.
+
+**The rule that shapes it.** A web page may use the live camera only when it
+is served over HTTPS. Most Home Assistant installs are opened at a plain
+`http://` local address, and a phone app that has HTTPS for remote use often
+switches to the plain address at home. Lightstage never asks a person to set
+up HTTPS in order to scan. So there are two ways to capture, and the first
+works everywhere:
+
+1. **Record and upload, built first.** The page asks for a short video
+   through an ordinary file picker, which needs no HTTPS. The pattern starts
+   with every light flashing together, so decoding lines up on the flash and
+   does not depend on timing. The video is decoded on the hub.
+2. **Live view, built second.** On HTTPS only, the page shows the camera and
+   marks lights as they are found. Without HTTPS the page offers record and
+   upload, with no error.
+
+**From a computer to a phone.** The panel on a computer shows a QR code that
+opens the capture page on a phone. Both are signed in to the same Home
+Assistant, so the hub holds the session and the computer's plan fills in as
+results arrive. The link uses the address the person is on: no port is
+assumed.
+
+**Where it ends.** In the same place as matching by colour: proposed matches
+on the plan, which the person confirms or corrects before anything is saved.
+The lights are put back. Blinking one bulb and tapping stays as the way that
+needs no camera.
+
+**How it is built.** The decoder is pure Python with tests, fed by sample
+videos that show no real home. The pattern is played by the same player as a
+scene, under the same budgets.
+
+**To find out on a phone before building:**
+
+- whether the HTTPS rule holds inside the two Home Assistant phone apps as it
+  does in browsers, and whether their file pickers offer to record a video;
+- how well frame comparison finds bulbs in a bright room, behind shades, and
+  when one fixture holds several bulbs;
+- how accurate the one-photo placement is.
+
+Order of work: the phone test; record and upload with the decoder; the QR
+hand-off; live view; one-photo placement only if the test shows it is
+accurate enough to be worth having.
 
 ### Scans
 
@@ -392,6 +446,8 @@ spots are added on top by drawing or description.
 - A layout is a floor plan, and so is a plan image. They stay in Home Assistant's storage. Exports and
   preview files say what they contain. The repository holds only a made-up
   example house, and checks reject anything that looks like a real layout.
+- A video or photo of a room is home data. It is decoded on the hub, sent
+  nowhere, and deleted after decoding unless the person asks to keep it.
 - The panel and actions are for administrators.
 - No network calls leave the home. No telemetry.
 
