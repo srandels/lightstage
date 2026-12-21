@@ -338,9 +338,9 @@ All routes write the same document, and all can be mixed.
 | Draw in the panel | Rooms over an optional plan image with one known length for scale; drag lights on | 2 |
 | Identify and place | The panel shows a fixture's bulbs in different colours, or blinks one; the person taps where each is | 2 |
 | Type or generate | The file itself, by hand or by an agent from a description or photos | 1 |
-| 3D scan import | A textured mesh (`.glb`, such as a Polycam export) or an Apple RoomPlan export (USDZ or JSON) becomes rooms, heights and proposed light spots, which a person confirms | 3 |
-| Existing plans | Light positions from an ha-floorplan SVG, Spatial Context, Device Floorplan | 3 |
-| Vendor layouts | Positions already entered elsewhere: Hue entertainment areas, Nanoleaf panels | 3 |
+| 3D scan import | A textured mesh (`.glb`, such as a Polycam export) becomes rooms, heights and proposed light spots, which a person confirms; an Apple RoomPlan export (JSON; its USDZ is not read) becomes rooms, heights and anchors, with no lights | 3 |
+| Existing plans | Light positions from Spatial Context or Device Floorplan, where the plan there has been measured. See [Other plans](#other-plans) | 3 |
+| Vendor layouts | Hue entertainment areas, as places within a room. See [Other plans](#other-plans) | later |
 | Camera identification | Film the room on a phone while the lights run a coded pattern; which bulb is which is read from the video. See [Camera identification](#camera-identification) | 4, after a phone test |
 
 ### The setup method
@@ -426,6 +426,38 @@ Order of work: the phone test; record and upload with the decoder; the QR
 hand-off; live view; one-photo placement only if the test shows it is
 accurate enough to be worth having.
 
+### Other plans
+
+Where each neighbour keeps its positions was read from its own code and
+documents, and that decided what is worth bringing in.
+
+| Source | What it holds | Decision |
+|---|---|---|
+| Spatial Context | Devices pinned on a floor, in metres once a length is measured, with a height; rooms by name. Handed over by its `get_map` action | Built |
+| Device Floorplan | Devices in pixels of a plan image, with metres for a pixel once measured; rooms by Home Assistant area. Shown as a sensor's attributes | Built |
+| ha-floorplan | An SVG whose shapes carry entity IDs. No scale, and positions sit under nested transforms | Later: needs an SVG reader and a known length from the person |
+| Spatial Lights Card | Lights in percent of a canvas, in a card's settings. No scale, no rooms | Not planned |
+| Hue entertainment areas | Each light between -1 and 1 on three axes within one area, on the bridge | Later: needs the room's real size and which way it faces, and the meaning of the axes checked on a real bridge |
+| Nanoleaf panels | Each panel's place on the wall | Not planned while Home Assistant shows a set of panels as one light |
+
+The `import_positions` action does the two that are built. It asks the
+other project through its own public surface (an action, a sensor), or
+takes its export as a document. It adds only lights: each thing on the
+other plan that is a light, or a device with lights, becomes a fixture with
+one spot at that place, in a room of the same name or area. Lights already
+in the layout are left alone, so it can be run again. A plan with no
+measured length is left out with a note that says so. A light with no
+height is put at 2.4 m and marked estimated. Without `apply` it saves
+nothing and returns the layout that would result.
+
+It does not bring room outlines: neither project hands those over through
+its public surface. And where a floor already has rooms drawn in
+Lightstage, the two plans may not share a corner, so the person is told to
+look and drag.
+
+Both shapes were taken from the projects' sources; the action has not yet
+been run against a working copy of either.
+
 ### Scans
 
 A scan is processed by a script on a computer, not inside Home Assistant.
@@ -497,8 +529,10 @@ work alongside these, and thanks them for showing the way:
 - **Light Floorplan**: a drawn plan, blink to place, scenes from geometry, and
   careful Zigbee rate limiting.
 - **PadSpan HA**: a full floor plan and presence product with RoomPlan import.
-- **Spatial Lights Card**, **Spatial Context**, **Device Floorplan**,
-  **ha-floorplan**: places for devices on a plan, which Lightstage can import.
+- **Spatial Context**, **Device Floorplan**: places for devices on a
+  measured plan, which Lightstage can bring in.
+- **Spatial Lights Card**, **ha-floorplan**: places for devices on a
+  drawing with no scale.
 - **Philips Hue SpatialAware**: camera-scanned positions for Hue scenes.
 
 What Lightstage adds is the pairing of an open layout format that records
@@ -514,8 +548,8 @@ Each stage ends in a tagged release that is useful on its own.
    and agent tool set, scene entities, the example house, the skill. A home can be set up and scenes designed by an
    agent or by editing files.
 2. **Panel.** Plan editor, drag and blink placement, roles, scene preview.
-3. **Importers.** Scan scripts for textured meshes and RoomPlan, existing
-   plans, vendor layouts.
+3. **Importers.** Scan scripts for textured meshes and RoomPlan, and light
+   positions from other measured plans.
 4. **Reach.** Strips along paths, faster back-ends, camera identification.
 
 ## How the project is run

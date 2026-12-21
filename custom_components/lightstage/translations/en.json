@@ -310,6 +310,24 @@
         }
       }
     },
+    "import_positions": {
+      "name": "Bring in light positions",
+      "description": "Take the places of lights from another floor plan project set up in this home: Spatial Context or Device Floorplan. Each light it has placed on a measured plan is added where it is, in a room of the same name; lights already in the layout are left alone. Without `apply` nothing is saved and the layout that would result is returned to look at. Touches no light.",
+      "fields": {
+        "source": {
+          "name": "Source",
+          "description": "Where the positions come from."
+        },
+        "document": {
+          "name": "Document",
+          "description": "The other project's own export, if it is not set up here: Spatial Context's map, or the attributes of a Device Floorplan plan sensor. A mapping, or the same as text."
+        },
+        "apply": {
+          "name": "Apply",
+          "description": "Save the result (default false: only show it)."
+        }
+      }
+    },
     "match_bulbs": {
       "name": "Match bulbs to a fixture's spots",
       "description": "Say which bulb is at each spot of a fixture, in the fixture's physical order, as a person read them off. Ends an identification and puts those lights back as they were.",

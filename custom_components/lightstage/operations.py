@@ -21,8 +21,10 @@ import voluptuous as vol
 import yaml
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from . import importers
 from . import layout as lay
 from .capabilities import read_caps
 from .compiler import Compiled, Options, Paint, compile_scene, select
@@ -317,6 +319,78 @@ async def _set_light(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
 async def _remove(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
     rt.home.set_layout(lay.remove(rt.home.layout_doc, data["kind"], data["id"]))
     return {"removed": data["id"], "summary": _summary(rt)}
+
+
+async def _other_plan(rt: Runtime, source: str) -> Any:
+    """Ask another floor plan project, set up in this home, what it holds."""
+    hass = rt.hass
+    if source == "spatial_context":
+        if not hass.services.has_service("spatial_context", "get_map"):
+            raise LightstageError(
+                "Spatial Context is not set up here. Give its exported map as "
+                "`document` instead."
+            )
+        return await hass.services.async_call(
+            "spatial_context", "get_map", {}, blocking=True, return_response=True
+        )
+    plans = [
+        dict(state.attributes)
+        for state in hass.states.async_all("sensor")
+        if state.entity_id.startswith("sensor.device_floorplan_")
+        and "devices" in state.attributes
+    ]
+    if not plans:
+        raise LightstageError(
+            "Device Floorplan has no plan here. Give a plan sensor's attributes "
+            "as `document` instead."
+        )
+    return plans
+
+
+def _lights_of(rt: Runtime, place: importers.Placed) -> list[str]:
+    """The lights at a place: those named, and those of its device."""
+    registry = er.async_get(rt.hass)
+    found = [e for e in place.entities if e.startswith(f"{LIGHT_DOMAIN}.")]
+    if place.device and dr.async_get(rt.hass).async_get(place.device):
+        found += [
+            entry.entity_id
+            for entry in er.async_entries_for_device(registry, place.device)
+            if entry.domain == LIGHT_DOMAIN
+        ]
+    return sorted(dict.fromkeys(found))
+
+
+async def _import_positions(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    source = data["source"]
+    given = data.get("document")
+    if given is None:
+        given = await _other_plan(rt, source)
+    elif isinstance(given, str):
+        try:
+            given = yaml.safe_load(given)
+        except yaml.YAMLError as error:
+            raise LightstageError(f"the document is not readable: {error}") from error
+    read = (
+        importers.read_spatial_context
+        if source == "spatial_context"
+        else importers.read_device_floorplan
+    )
+    placed, notes = read(given)
+    lights = [(entity, place) for place in placed for entity in _lights_of(rt, place)]
+    doc, added, more = importers.add_lights(rt.home.layout_doc, lights)
+    notes += more
+    if not lights:
+        notes.append(f"Nothing placed there is a light, of {len(placed)} things.")
+    saved = bool(data.get("apply")) and bool(added)
+    if saved:
+        rt.home.set_layout(doc)
+    return {
+        "added": added,
+        "saved": saved,
+        "notes": notes,
+        "layout": doc if not saved else None,
+        "summary": _summary(rt),
+    }
 
 
 async def _match_bulbs(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
@@ -865,6 +939,42 @@ OPERATIONS: tuple[Operation, ...] = (
         ),
         lights=True,
         icon="mdi:lightbulb-question",
+    ),
+    Operation(
+        "import_positions",
+        "Bring in light positions",
+        "Take the places of lights from another floor plan project set up in "
+        "this home: Spatial Context or Device Floorplan. Each light it has "
+        "placed on a measured plan is added where it is, in a room of the "
+        "same name; lights already in the layout are left alone. Without "
+        "`apply` nothing is saved and the layout that would result is "
+        "returned to look at. Touches no light.",
+        _import_positions,
+        (
+            Field(
+                "source",
+                "Where the positions come from.",
+                vol.In(importers.SOURCES),
+                required=True,
+                selector=_select(importers.SOURCES),
+                example="spatial_context",
+            ),
+            Field(
+                "document",
+                "The other project's own export, if it is not set up here: "
+                "Spatial Context's map, or the attributes of a Device "
+                "Floorplan plan sensor. A mapping, or the same as text.",
+                vol.Any(dict, list, str),
+                selector=_OBJECT,
+            ),
+            Field(
+                "apply",
+                "Save the result (default false: only show it).",
+                bool,
+                selector=_BOOL,
+            ),
+        ),
+        icon="mdi:import",
     ),
     Operation(
         "match_bulbs",

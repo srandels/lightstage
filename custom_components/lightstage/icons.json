@@ -39,6 +39,9 @@
     "identify": {
       "service": "mdi:lightbulb-question"
     },
+    "import_positions": {
+      "service": "mdi:import"
+    },
     "match_bulbs": {
       "service": "mdi:lightbulb-group-outline"
     },
