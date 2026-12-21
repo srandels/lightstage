@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { matched, nextSpot, picked } from "../src/match";
+import { matched, nextSpot, numbered, picked } from "../src/match";
 
 describe("saying which bulb is where", () => {
   it("keeps one bulb in one place", () => {
@@ -52,5 +52,27 @@ describe("the list for match_bulbs", () => {
   });
   it("leaves a spot waiting when its bulb turned out to be elsewhere", () => {
     assert.deepEqual(matched(spots, { "ring/3": "light.a" }), [null, "light.b", "light.a"]);
+  });
+});
+
+describe("lights found in a video", () => {
+  it("are numbered like a page and keep their places", () => {
+    const dots = numbered([
+      { entity: "light.low", x: 0.5, y: 0.8, sure: 1 },
+      { entity: "light.low_right", x: 0.8, y: 0.74, sure: 1 },
+      { entity: "light.right", x: 0.7, y: 0.21, sure: 1 },
+      { entity: "light.left", x: 0.2, y: 0.19, sure: 1 },
+    ]);
+    assert.deepEqual(
+      dots.map((dot) => [dot.colour, dot.entity]),
+      [
+        ["1", "light.left"],
+        ["2", "light.right"],
+        ["3", "light.low"],
+        ["4", "light.low_right"],
+      ],
+    );
+    assert.equal(dots[2].y, 0.8);
+    assert.equal(new Set(dots.map((dot) => dot.fill)).size, 4);
   });
 });

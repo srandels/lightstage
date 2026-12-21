@@ -372,7 +372,13 @@ layout of a real home was made this way, and the skill teaches it.
 Being built in stage 4. The pattern and the decoder exist
 (`custom_components/lightstage/camera.py`), the `camera_pattern` action
 plays the pattern, and the hub reads a video sent to
-`/api/lightstage/camera`. The page in the panel does not exist yet. The plan comes from a desk
+`/api/lightstage/camera`. The panel has the page for it: a light's form
+offers Find its bulbs with a camera, which explains, starts the pattern,
+and takes a video from the phone's camera or its files. The answer is shown
+as a still with a numbered dot on each bulb found, and the person says, for
+each light on the plan, which number it is: the same steps as matching by
+colour, and nothing is saved until they save. Bulbs the video did not show
+are offered for blinking. The QR hand-off and live view are not built. The plan comes from a desk
 investigation in December 2026. Nothing has been run on a phone or met a
 real video, and this section changes with what those find.
 
