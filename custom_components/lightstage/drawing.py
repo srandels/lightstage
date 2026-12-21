@@ -11,7 +11,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
-from .layout import Layout
+from .layout import Layout, name_point
 from .palette import hs_to_rgb, kelvin_to_hs
 
 _SCALE = 90  # pixels a metre
@@ -63,9 +63,7 @@ def draw_layout(
                 continue
             points = " ".join("{},{}".format(*at(*p)) for p in outline)
             parts.append(f'<polygon points="{points}" class="room"/>')
-            cx = sum(p[0] for p in outline) / len(outline)
-            cy = min(p[1] for p in outline) + 0.3
-            px, py = at(cx, cy)
+            px, py = at(*name_point(outline))
             parts.append(
                 f'<text x="{px}" y="{py}" class="roomname">{escape(room["id"])}</text>'
             )

@@ -4,7 +4,7 @@
 
 import { LitElement, css, html, nothing, svg } from "lit";
 import { property, state } from "lit/decorators.js";
-import { centre, floorBounds, inkOn, pan, shortLabel, toFloor, zoomAt } from "./plan";
+import { floorBounds, inkOn, namePoint, pan, shortLabel, toFloor, zoomAt } from "./plan";
 import type { Look, View } from "./plan";
 import type { Floor, Spot } from "./types";
 
@@ -13,11 +13,13 @@ const K = 100;
 // A bulb is drawn at about its real size, but never too small to see or tap,
 // and never so big that the bulbs of one fixture run together.
 interface Hit {
-  kind: "light" | "anchor" | "fixture" | "vertex" | "room" | "picture";
+  kind: "light" | "anchor" | "fixture" | "vertex" | "edge" | "room" | "picture";
   id: string;
 }
 
-const KINDS = ["light", "anchor", "fixture", "vertex", "room", "picture"] as const;
+const KINDS = ["light", "anchor", "fixture", "vertex", "edge", "room", "picture"] as const;
+// Things that are tapped, never dragged.
+const FIXED = ["room", "edge"];
 
 /** A plan image, placed: its corner and size in metres. */
 export interface Picture {
@@ -46,6 +48,8 @@ export class PlanView extends LitElement {
   @property({ type: Boolean }) movePicture = false;
   /** The room whose corners can be dragged. */
   @property() selectedRoom: string | null = null;
+  /** The corner of that room that was tapped. */
+  @property({ attribute: false }) selectedCorner: number | null = null;
   /** Points being tapped in: a room's corners, or a length to measure. */
   @property({ attribute: false }) sketch: number[][] = [];
   /** Whether every tap is a point for the sketch, and nothing is selected. */
@@ -161,7 +165,7 @@ export class PlanView extends LitElement {
       this.moved += Math.abs(dx) + Math.abs(dy);
       if (this.moved <= 6) {
         // Not yet a drag: it may still be a tap.
-      } else if (this.editable && !this.pointing && this.down && this.down.kind !== "room") {
+      } else if (this.editable && !this.pointing && this.down && !FIXED.includes(this.down.kind)) {
         const drag = this.drag ?? { ...this.down, dx: 0, dy: 0 };
         this.drag = { ...drag, dx: drag.dx + dx * scale, dy: drag.dy + dy * scale };
       } else {
@@ -200,6 +204,11 @@ export class PlanView extends LitElement {
       const view = this.view ?? this.bounds;
       const point = toFloor(view, this.box(), event.clientX, event.clientY);
       this.dispatchEvent(new CustomEvent("plan-tapped", { detail: point }));
+      return;
+    }
+    if (this.down?.kind === "edge" || this.down?.kind === "vertex") {
+      const name = this.down.kind === "edge" ? "wall-tapped" : "corner-selected";
+      this.dispatchEvent(new CustomEvent(name, { detail: { index: Number(this.down.id) } }));
       return;
     }
     if (this.down?.kind === "room" && this.editable) {
@@ -341,7 +350,8 @@ export class PlanView extends LitElement {
   private room(room: NonNullable<Floor["rooms"]>[number]) {
     const outline = this.outline(room);
     if (!outline.length) return nothing;
-    const middle = centre(outline);
+    // The name sits inside the room, whatever its shape.
+    const middle = namePoint(outline, (18 * this.u) / K);
     const top = Math.min(...outline.map((p) => p[1]));
     const name = room.name ?? room.id;
     const wide = (name.length * 7.6 + 14) * this.u;
@@ -361,13 +371,31 @@ export class PlanView extends LitElement {
   private corners() {
     const room = (this.floor?.rooms ?? []).find((r) => r.id === this.selectedRoom);
     if (!room || !this.editable) return nothing;
-    return this.outline(room).map(
-      (p, index) => svg`<g class="corner" data-vertex=${index}>
+    const outline = this.outline(room);
+    // A plus in the middle of each wall adds a corner there.
+    const walls = this.drag
+      ? []
+      : outline.map((p, index) => {
+          const q = outline[(index + 1) % outline.length];
+          const x = ((p[0] + q[0]) / 2) * K;
+          const y = ((p[1] + q[1]) / 2) * K;
+          const long = Math.hypot(q[0] - p[0], q[1] - p[1]) * K > 56 * this.u;
+          return long
+            ? svg`<g class="wall" data-edge=${index}>
+                <circle class="hit" cx=${x} cy=${y} r=${14 * this.u} />
+                <circle class="dot" cx=${x} cy=${y} r=${7 * this.u} />
+                <path d="M${x - 3.5 * this.u},${y}h${7 * this.u}M${x},${y - 3.5 * this.u}v${7 * this.u}" />
+              </g>`
+            : nothing;
+        });
+    return svg`${walls}${outline.map(
+      (p, index) => svg`<g class="corner ${index === this.selectedCorner ? "selected" : ""}"
+          data-vertex=${index}>
         <circle class="hit" cx=${p[0] * K} cy=${p[1] * K} r=${16 * this.u} />
         <rect x=${p[0] * K - 5 * this.u} y=${p[1] * K - 5 * this.u}
           width=${10 * this.u} height=${10 * this.u} />
       </g>`,
-    );
+    )}`;
   }
 
   /** The points tapped in so far. */
@@ -584,6 +612,24 @@ export class PlanView extends LitElement {
       stroke: var(--primary-color, #03a9f4);
       stroke-width: 2;
       vector-effect: non-scaling-stroke;
+    }
+    .corner.selected rect:not(.hit) {
+      fill: var(--primary-color, #03a9f4);
+    }
+    .wall {
+      cursor: copy;
+    }
+    .wall .dot {
+      fill: var(--card-background-color, #fff);
+      stroke: var(--primary-color, #03a9f4);
+      stroke-width: 1.5;
+      vector-effect: non-scaling-stroke;
+    }
+    .wall path {
+      stroke: var(--primary-color, #03a9f4);
+      stroke-width: 1.5;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
     }
     .sketch {
       fill: none;

@@ -432,6 +432,13 @@ class Layout:
                 f" Spans x {min(xs):g} to {max(xs):g} m,"
                 f" y {min(ys):g} to {max(ys):g} m."
             )
+            if not is_rectangle(outline):
+                # The span alone would mislead: say the real shape.
+                corners = ", ".join(f"({p[0]:g}, {p[1]:g})" for p in outline)
+                lines[0] += (
+                    f" Not a rectangle: {floor_area(outline):.1f} m² inside"
+                    f" corners {corners}."
+                )
         if room.get("height"):
             lines[0] += f" Ceiling at {room['height']:g} m."
         if room.get("area"):
@@ -470,6 +477,43 @@ class Layout:
                     + (f" [{'; '.join(notes)}]" if notes else "")
                 )
         return "\n".join(lines)
+
+
+def floor_area(outline: list[list[float]]) -> float:
+    """The area inside an outline, in square metres."""
+    twice = sum(
+        x1 * y2 - x2 * y1
+        for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1], strict=True)
+    )
+    return abs(twice) / 2
+
+
+def is_rectangle(outline: list[list[float]]) -> bool:
+    """Whether an outline is a rectangle with level and upright walls."""
+    xs = {round(p[0], 3) for p in outline}
+    ys = {round(p[1], 3) for p in outline}
+    return len(outline) == 4 and len(xs) == 2 and len(ys) == 2
+
+
+def name_point(outline: list[list[float]], drop: float = 0.3) -> tuple[float, float]:
+    """Where to write a room's name: inside it, near its top wall.
+
+    The middle of the corners can be outside a room that is not a rectangle.
+    This looks along a level line a little below the top wall and takes the
+    middle of the widest stretch of floor on it.
+    """
+    ys = [p[1] for p in outline]
+    y = min(ys) + min(drop, (max(ys) - min(ys)) / 2)
+    crossings = sorted(
+        (x2 - x1) * (y - y1) / (y2 - y1) + x1
+        for (x1, y1), (x2, y2) in zip(outline, outline[1:] + outline[:1], strict=True)
+        if (y1 > y) != (y2 > y)
+    )
+    spans = list(zip(crossings[::2], crossings[1::2], strict=False))
+    if not spans:
+        return (sum(p[0] for p in outline) / len(outline), y)
+    left, right = max(spans, key=lambda span: span[1] - span[0])
+    return ((left + right) / 2, y)
 
 
 def _inside(at: list[float], outline: list[list[float]] | None) -> bool:

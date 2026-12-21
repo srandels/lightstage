@@ -19,9 +19,11 @@ floors:
         area: kitchen
         height: 2.6
         outline: [[5.2, 0], [8.6, 0], [8.6, 4.1], [5.2, 4.1]]
+      # Rooms are any shape. The hall is an L: it turns a corner past the
+      # kitchen. Corners are listed in order around the room.
       - id: hall
         height: 2.4
-        outline: [[0, 4.1], [8.6, 4.1], [8.6, 5.5], [0, 5.5]]
+        outline: [[0, 4.1], [8.6, 4.1], [8.6, 7.0], [7.2, 7.0], [7.2, 5.5], [0, 5.5]]
     anchors:
       - {id: sofa, at: [1.4, 3.2], room: living}
       - {id: tv, at: [4.9, 2.0], room: living}
