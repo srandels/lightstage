@@ -42,6 +42,9 @@
     "import_positions": {
       "service": "mdi:import"
     },
+    "camera_pattern": {
+      "service": "mdi:cellphone-screenshot"
+    },
     "match_bulbs": {
       "service": "mdi:lightbulb-group-outline"
     },

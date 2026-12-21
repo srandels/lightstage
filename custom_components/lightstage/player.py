@@ -111,6 +111,8 @@ class Player:
         self._session: _Session | None = None
         self._last_sent: dict[str, float] = {}
         self.last_stop: str | None = None
+        # The last pattern played for a camera, for reading its video.
+        self.last_pattern: Any = None
 
     # ---- What is going on --------------------------------------------------
 
@@ -474,6 +476,54 @@ class Player:
         finally:
             if self._session is session:
                 await self.async_stop(reason="blinking was over")
+
+    async def async_pattern(
+        self, name: str, steps: list[list[str]], step_seconds: float, delay: float
+    ) -> None:
+        """Step some lights through on and off, then put them back.
+
+        `steps` names the lights that are on in each step; every light named
+        anywhere is off in the others. Used to tell bulbs apart on camera.
+        Returns once the lights are taken; the steps run on after `delay`.
+        """
+        entities = sorted({entity for step in steps for entity in step})
+        session = await self._begin(name, entities)
+        await self._stand_aside(session, manual=True)
+        session.task = self._entry.async_create_background_task(
+            self.hass,
+            self._pattern(session, steps, step_seconds, delay),
+            f"lightstage {name}",
+        )
+        self._changed()
+
+    async def _pattern(
+        self,
+        session: _Session,
+        steps: list[list[str]],
+        step_seconds: float,
+        delay: float,
+    ) -> None:
+        loop = self.hass.loop
+        start = loop.time() + delay
+        on_now: dict[str, bool] = {}
+        for index, step in enumerate(steps):
+            await asyncio.sleep(max(0.0, start + index * step_seconds - loop.time()))
+            if self._session is not session:
+                return
+            session.step = index
+            # Only what changes is sent, so a step costs few commands.
+            calls = [
+                Call((entity,), Paint(255 if entity in step else 0))
+                for entity in session.entities
+                if on_now.get(entity) is not (entity in step)
+            ]
+            on_now = {entity: entity in step for entity in session.entities}
+            session.frame = {e: Paint(255 if lit else 0) for e, lit in on_now.items()}
+            self._changed()
+            await self._paint(calls, 0, session.context)
+        await asyncio.sleep(max(0.0, start + len(steps) * step_seconds - loop.time()))
+        if self._session is session:
+            await self.async_stop(reason="the pattern was over")
 
     async def async_stop(
         self, restore: bool = True, reason: str = "it was stopped"
