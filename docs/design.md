@@ -529,8 +529,18 @@ The script for textured meshes is built: `scan/`, run as
   person may know better. Each has a crop to look at.
 - **One storey at a time.**
 
-It has been run only on made-up rooms built in the tests, one of them an L
-turned 20 degrees. It has not yet met a real scan.
+It has now met one real scan, a whole storey with half a million triangles,
+read in under five seconds. The floor, the ceiling
+height, the squaring and the wall picture were right first time. Two things
+were changed by it. A light caught at an angle can have a near-white heart
+of a few specks, too small to have a shape, so a patch is now found by its
+heart and judged by the glow around it; that found the lights it had
+missed, with the glare still set aside. And real
+walls wobble by a few centimetres, each wobble a corner, so the outline now
+keeps within 10 cm of the scanned edge instead of 6. Hanging fixtures show
+as a large glow with a hole in it and are set aside for the person, as
+meant. No part of that scan is in the repository; the tests still build
+their own rooms.
 
 The script for RoomPlan is built too: `python -m lightstage_scan roomplan
 Room.json`. A room's outline is its floor's own polygon, so an L stays an L;
