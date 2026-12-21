@@ -166,7 +166,10 @@ async def _get_layout(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _set_layout(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
-    rt.home.set_layout(_doc(data["layout"], "layout"))
+    doc = _doc(data["layout"], "layout")
+    if data.get("keep_other_floors"):
+        doc = lay.merge_floors(rt.home.layout_doc, doc)
+    rt.home.set_layout(doc)
     return {"summary": _summary(rt)}
 
 
@@ -547,8 +550,9 @@ OPERATIONS: tuple[Operation, ...] = (
         "set_layout",
         "Replace the layout",
         "Replace the whole layout with a new document, for instance one made "
-        "from a scan or written by hand. Refused, with the reasons, if it is "
-        "not sound. Touches no light.",
+        "from a scan or written by hand. With `keep_other_floors`, only the "
+        "floors in the new document are replaced or added. Refused, with the "
+        "reasons, if it is not sound. Touches no light.",
         _set_layout,
         (
             Field(
@@ -557,6 +561,13 @@ OPERATIONS: tuple[Operation, ...] = (
                 vol.Any(dict, str),
                 required=True,
                 selector=_OBJECT,
+            ),
+            Field(
+                "keep_other_floors",
+                "Keep the floors the new document does not mention (default "
+                "false: the new document is the whole layout).",
+                bool,
+                selector=_BOOL,
             ),
         ),
         icon="mdi:floor-plan",

@@ -266,3 +266,56 @@ def test_a_room_can_become_any_shape():
     assert lay.Layout(doc).rooms["kitchen"]["outline"] == _U
     with pytest.raises(lay.LayoutError, match="three or more"):
         lay.set_room(example(), "kitchen", outline=[[0, 0], [1, 1]])
+
+
+# ---- Bringing in another document's floors -----------------------------------
+
+
+def _one_floor(floor_id="cellar", room="store", fixture="store_light"):
+    return {
+        "version": 1,
+        "floors": [
+            {
+                "id": floor_id,
+                "rooms": [{"id": room, "outline": [[0, 0], [3, 0], [3, 2], [0, 2]]}],
+                "fixtures": [
+                    {
+                        "id": fixture,
+                        "room": room,
+                        "lights": [{"entity": None, "at": [1, 1, 2]}],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_a_new_floor_joins_the_others():
+    doc = lay.merge_floors(example(), _one_floor())
+    assert [f["id"] for f in doc["floors"]] == ["ground", "upper", "cellar"]
+    layout = lay.Layout(doc)
+    assert "store_light" in layout.by_label and "chandelier/1" in layout.by_label
+    # Nothing given was changed.
+    assert [f["id"] for f in EXAMPLE_LAYOUT["floors"]] == ["ground", "upper"]
+
+
+def test_a_floor_with_the_same_id_is_replaced_and_the_rest_kept():
+    doc = lay.merge_floors(example(), _one_floor("upper", "loft", "loft_light"))
+    assert [f["id"] for f in doc["floors"]] == ["ground", "upper"]
+    layout = lay.Layout(doc)
+    assert set(layout.rooms) == {"living", "kitchen", "hall", "loft"}
+    assert "chandelier/1" in layout.by_label
+
+
+def test_an_empty_layout_takes_a_floor():
+    doc = lay.merge_floors({"version": 1, "floors": []}, _one_floor())
+    assert [f["id"] for f in doc["floors"]] == ["cellar"]
+
+
+def test_what_does_not_fit_is_refused():
+    # The incoming document is not sound.
+    with pytest.raises(lay.LayoutError):
+        lay.merge_floors(example(), {"version": 1, "floors": "none"})
+    # A room with the name of a room on another floor.
+    with pytest.raises(lay.LayoutError, match="kitchen"):
+        lay.merge_floors(example(), _one_floor(room="kitchen"))

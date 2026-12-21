@@ -669,6 +669,30 @@ def set_light(
     return _checked(doc)
 
 
+def merge_floors(doc: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
+    """Bring another layout document's floors into this one.
+
+    A floor that is in both is replaced by the incoming one; a new floor is
+    added after the others; floors the incoming document does not mention
+    are kept. This is how a scan of one storey joins a home that is already
+    set up.
+    """
+    problems = validate_layout(incoming)
+    if problems:
+        raise LayoutError(problems)
+    doc = copy.deepcopy(doc)
+    doc.setdefault("version", incoming["version"])
+    floors = doc.setdefault("floors", [])
+    for floor in copy.deepcopy(incoming["floors"]):
+        for index, existing in enumerate(floors):
+            if existing.get("id") == floor["id"]:
+                floors[index] = floor
+                break
+        else:
+            floors.append(floor)
+    return _checked(doc)
+
+
 def match_bulbs(
     doc: dict[str, Any], fixture_id: str, entities: list[str | None]
 ) -> dict[str, Any]:

@@ -192,6 +192,21 @@ async def test_changes_that_do_not_hold_change_nothing(act, rt):
     assert rt.home.layout_doc == before
 
 
+async def test_set_layout_can_keep_the_other_floors(act, rt):
+    cellar = {
+        "version": 1,
+        "floors": [{"id": "cellar", "rooms": [{"id": "store", "height": 2.1}]}],
+    }
+    summary = (await act("set_layout", layout=cellar, keep_other_floors=True))[
+        "summary"
+    ]
+    assert set(rt.home.layout.floors) == {"ground", "upper", "cellar"}
+    assert "store" in rt.home.layout.rooms and summary
+    # Without it, the document is the whole layout.
+    await act("set_layout", layout=cellar)
+    assert set(rt.home.layout.floors) == {"cellar"}
+
+
 async def test_set_layout_from_yaml(act, rt):
     text = (ROOT / "examples" / "house.layout.yaml").read_text()
     text = text.replace("id: sofa", "id: couch")

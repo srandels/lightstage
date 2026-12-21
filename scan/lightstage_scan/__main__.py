@@ -77,7 +77,7 @@ def mesh(args: argparse.Namespace) -> str:
         "  1. Check each label against the room. Remove from layout.yaml what is not",
         "     a light. Hanging and standing lights are too thin to scan: add them",
         "     later.",
-        "  2. In Home Assistant, give the layout to Lightstage (action set_layout).",
+        "  2. In the Lightstage panel: Edit layout, Bring in a layout file.",
         "  3. In the Lightstage panel, add walls.png as the floor's plan image, then",
         "     divide the space into rooms over it. " + placed,
         "",

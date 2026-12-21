@@ -311,6 +311,11 @@ and works the same at a desk.
   colour blinks on its own, and the person taps the light that blinked. The
   panel asks; `identify` and `match_bulbs` do the work, as they do for an
   agent.
+- **A layout file can be brought in.** A draft from the scan tool, or a
+  layout from anywhere else, is chosen in the panel. Its floors replace the
+  floors with the same ID and join the others, so a scan of one storey does
+  not disturb the rest of a home. It is checked like any other change and
+  Undo takes it back.
 - **Scenes are written as text** in the panel, with the check and the
   preview updating as you type. A scene editor with controls is not planned
   for this stage: the format is small, and an agent writes it well.

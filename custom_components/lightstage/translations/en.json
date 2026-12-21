@@ -40,11 +40,15 @@
     },
     "set_layout": {
       "name": "Replace the layout",
-      "description": "Replace the whole layout with a new document, for instance one made from a scan or written by hand. Refused, with the reasons, if it is not sound. Touches no light.",
+      "description": "Replace the whole layout with a new document, for instance one made from a scan or written by hand. With `keep_other_floors`, only the floors in the new document are replaced or added. Refused, with the reasons, if it is not sound. Touches no light.",
       "fields": {
         "layout": {
           "name": "Layout",
           "description": "The layout document: a mapping, or the same as YAML text."
+        },
+        "keep_other_floors": {
+          "name": "Keep other floors",
+          "description": "Keep the floors the new document does not mention (default false: the new document is the whole layout)."
         }
       }
     },

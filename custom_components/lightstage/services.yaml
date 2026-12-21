@@ -7,6 +7,9 @@ set_layout:
       required: true
       selector:
         object: null
+    keep_other_floors:
+      selector:
+        boolean: null
 describe_room:
   fields:
     room:
