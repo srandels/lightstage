@@ -5,8 +5,9 @@ computer, not inside Home Assistant, and talks to no network. It writes
 pictures for you to check and one `layout.yaml`, the same layout document
 every other route writes.
 
-**Early.** It is tested on made-up rooms built in the tests, not yet on a
-real scan. Expect to adjust `--bright`, and tell us what a real scan does.
+**Early.** It is tested on made-up rooms built in the tests and has read
+one real scan of a whole storey, which changed how it judges lights. You
+may still need to adjust `--bright`; tell us what your scan does.
 
 ## A textured mesh (`.glb`)
 

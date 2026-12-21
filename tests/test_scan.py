@@ -308,3 +308,34 @@ def test_what_cannot_be_read_is_refused_in_words(tmp_path, capsys):
     assert main(["mesh", str(packed), "--out", str(tmp_path / "o")]) == 1
     assert "without mesh compression" in capsys.readouterr().err
     assert not (tmp_path / "o").exists()
+
+
+def test_a_light_with_a_speck_for_a_heart_is_judged_by_its_glow():
+    """What the first real scan showed: lights caught at an angle."""
+    from lightstage_scan.shapes import find_lights
+    from lightstage_scan.views import View
+
+    colour = np.full((300, 300, 3), 150, np.uint8)
+    ys, xs = np.mgrid[0:300, 0:300]
+    # A round glow 14 cm across with a ragged near-white heart of a few specks.
+    colour[np.hypot(xs - 80, ys - 80) < 7] = 232
+    for x, y in (
+        (79, 79),
+        (80, 79),
+        (82, 80),
+        (80, 82),
+        (81, 81),
+        (78, 81),
+        (79, 80),
+        (81, 79),
+    ):
+        colour[y, x] = 250
+    # A streak of glare, glow and all, and a glow with no heart at all.
+    colour[200:204, 100:160] = 232
+    colour[201:203, 110:150] = 250
+    colour[np.hypot(xs - 220, ys - 80) < 7] = 232
+    view = View(colour, np.zeros((300, 300), np.float32))
+    patches = find_lights(view, 0.01)
+    assert [(p.label, p.x, p.y) for p in patches if p.light] == [("L1", 0.81, 0.81)]
+    (streak,) = [p for p in patches if not p.light]
+    assert streak.why.startswith("long")

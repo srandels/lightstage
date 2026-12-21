@@ -48,24 +48,35 @@ def _groups(mask: np.ndarray) -> list[np.ndarray]:
     return groups
 
 
+# How much less bright than its heart a light's glow may be.
+GLOW = 20
+
+
 def find_lights(ceiling: View, scale: float, bright: int = 245) -> list[Patch]:
     """Bright patches on the ceiling picture, sorted into lights and the rest.
 
     With the lights on during the scan, a recessed light is a small, round,
     near-white patch. A patch that is large or long is set aside and still
     reported, because the person may know better.
+
+    A patch is found by its near-white heart and judged by the glow around
+    it, a little less bright. A real scan taught this: a light caught at an
+    angle can have a heart of a few specks, too small to have a shape, while
+    its glow is as round as any other light's.
     """
     white = ceiling.seen & (ceiling.colour.min(axis=2) >= bright)
     if white.sum() > 0.2 * max(ceiling.seen.sum(), 1):
         # A washed-out ceiling: everything is bright, so nothing stands out.
         return []
+    glow = ceiling.seen & (ceiling.colour.min(axis=2) >= bright - GLOW)
     patches = []
-    for group in _groups(white):
+    for group in _groups(glow):
+        rows, cols = group[:, 0], group[:, 1]
+        heart = int(white[rows, cols].sum()) * scale * scale
+        if 2 * float(np.sqrt(heart / np.pi)) < 0.03:
+            continue  # no heart, or a speck
         area = len(group) * scale * scale
         across = 2 * float(np.sqrt(area / np.pi))
-        if across < 0.03:
-            continue  # a speck
-        rows, cols = group[:, 0], group[:, 1]
         tall = (rows.max() - rows.min() + 1) * scale
         wide = (cols.max() - cols.min() + 1) * scale
         long = max(tall, wide) / min(tall, wide)
@@ -73,8 +84,8 @@ def find_lights(ceiling: View, scale: float, bright: int = 245) -> list[Patch]:
         why = ""
         if long > 1.7:
             why = "long: a strip, a tube or glare?"
-        elif across > 0.40:
-            why = "large: a skylight, a panel or glare?"
+        elif across > 0.45:
+            why = "large: a hanging light from above, a skylight or glare?"
         elif full < 0.5:
             why = "ragged: glare?"
         patches.append(
@@ -108,6 +119,11 @@ def washed_out(ceiling: View, bright: int = 245) -> bool:
 # ---- The outline of the floor ------------------------------------------------
 
 
+# How far the outline may stray from the scanned edge, in metres. A real
+# scan's walls wobble by a few centimetres, and every wobble was a corner.
+SLACK = 0.10
+
+
 def find_outline(ceiling: View, scale: float, cell: float = 0.04) -> list[list[float]]:
     """The outline of the scanned space: corners in order, in metres.
 
@@ -134,7 +150,7 @@ def find_outline(ceiling: View, scale: float, cell: float = 0.04) -> list[list[f
     loop = _edge(solid)
     size = step * scale
     points = [[col * size, row * size] for row, col in loop]
-    points = _simplified(points, 1.5 * size)
+    points = _simplified(points, max(1.5 * size, SLACK))
     return [[round(x, 2), round(y, 2)] for x, y in points]
 
 
