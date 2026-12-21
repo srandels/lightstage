@@ -56,6 +56,11 @@ TV, table, bed, window) at the same time, then fixtures (`set_fixture`).
 `unplaced_lights` lists the lights Home Assistant has that are at no spot
 yet. Use it to see what is left, and to learn the entity names.
 
+If the home already has Spatial Context or Device Floorplan with lights
+pinned on a measured plan, `import_positions` brings those places in. Call
+it without `apply` first, read the notes, show the person what it would
+add, then call it with `apply`.
+
 ### 2. The labelled drawing
 
 Call `draw_layout` and give the person the picture. Every spot has a label

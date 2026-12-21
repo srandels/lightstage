@@ -274,6 +274,22 @@ identify:
           min: 1
           max: 10
           mode: box
+import_positions:
+  fields:
+    source:
+      required: true
+      example: spatial_context
+      selector:
+        select:
+          options:
+          - spatial_context
+          - device_floorplan
+    document:
+      selector:
+        object: null
+    apply:
+      selector:
+        boolean: null
 match_bulbs:
   fields:
     fixture:
