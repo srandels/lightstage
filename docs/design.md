@@ -369,9 +369,11 @@ layout of a real home was made this way, and the skill teaches it.
 
 ### Camera identification
 
-Planned for stage 4, and not built. What follows comes from a desk
-investigation in December 2026. Nothing in it has been run on a phone, so the
-first step is a phone test, and this section changes with what that finds.
+Being built in stage 4. The pattern and the decoder exist
+(`custom_components/lightstage/camera.py`); playing the pattern, taking a
+video and the page for it do not yet. The plan comes from a desk
+investigation in December 2026. Nothing has been run on a phone or met a
+real video, and this section changes with what those find.
 
 **What a camera can and cannot do here.**
 
@@ -410,9 +412,38 @@ on the plan, which the person confirms or corrects before anything is saved.
 The lights are put back. Blinking one bulb and tapping stays as the way that
 needs no camera.
 
-**How it is built.** The decoder is pure Python with tests, fed by sample
-videos that show no real home. The pattern is played by the same player as a
-scene, under the same budgets.
+**How it is built.** The pattern is played by the same player as a scene,
+under the same budgets. The decoder is Python with numpy, which Home
+Assistant's default setup already brings, and its tests make their own
+videos, which show no real home.
+
+**The pattern.** Steps of equal length. First off, on, off for every light
+together: the flash. Then one step for each bit of a light's number, on
+where the bit is 1, and a last step that makes each light's count of on
+steps even, so a single misread shows. Numbers start at 1, so every light
+comes on at least once after the flash and something that only changed with
+the flash is not taken for a light. Nine steps cover 24 lights. On and off
+only, so it works for bulbs with no colour.
+
+**The decoder.** Frames are averaged down to small patches of brightness.
+The start is wherever off, on, off stands out most, so the person need not
+time anything. Only the later half of each step is looked at, since bulbs
+take their time. Lights also light the room, so what the whole room rose by
+is taken off each step. Then each patch is read on its own: near its bright
+or near its dark in every step, or dropped. Patches with the same number
+that touch are one sighting; the brightest sighting of a number is the
+light and the others are counted as reflections. It returns where in the
+picture each light was seen, how sure it is, and which lights it did not
+find.
+
+On made-up videos it finds 24 bulbs in one take, tells two bulbs side by
+side apart, ignores a reflection and a screen that changed with the flash,
+and still reads with heavy grain, bulbs that lag most of a step, dim shaded
+lamps in a bright room, and a camera that brightens a dark room five times
+over. It fails when the picture shakes by more than about a bulb's width,
+and when the room is lit so strongly by the lights that it nearly matches
+them. It does not line frames up with each other. What a real phone and
+real bulbs do to it is not known.
 
 **To find out on a phone before building:**
 
