@@ -55,3 +55,42 @@ export function matched(
     return spot.entity && !moved.has(spot.entity) ? spot.entity : null;
   });
 }
+
+/** A light found in a video: where in the picture, 0 to 1 from the top left. */
+export interface SeenLight {
+  entity: string;
+  x: number;
+  y: number;
+  sure: number;
+}
+
+/** A bulb found in a video, with the number and colour of its dot. */
+export interface Dot extends Shown {
+  x: number;
+  y: number;
+}
+
+/**
+ * Number the lights a video showed, reading the picture like a page: rows
+ * from the top, each from the left. Each gets a colour far from its
+ * neighbours', so that a dot in the picture and its button are easy to pair.
+ */
+export function numbered(seen: SeenLight[]): Dot[] {
+  // A row is the lights within a tenth of the picture's height of its first.
+  const down = [...seen].sort((a, b) => a.y - b.y);
+  const rows: SeenLight[] = [];
+  for (let start = 0; start < down.length; ) {
+    let end = start;
+    while (end < down.length && down[end].y - down[start].y < 0.1) end++;
+    rows.push(...down.slice(start, end).sort((a, b) => a.x - b.x));
+    start = end;
+  }
+  return rows.map((light, index) => ({
+    entity: light.entity,
+    colour: String(index + 1),
+    // Steps of the golden angle never land two neighbours on like hues.
+    fill: `hsl(${Math.round((index * 137.5) % 360)} 85% 55%)`,
+    x: light.x,
+    y: light.y,
+  }));
+}

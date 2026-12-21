@@ -72,6 +72,25 @@ export class Api {
     throw { code: "refused", message };
   }
 
+  /** Give a video of the lights running the pattern, and get what it showed. */
+  async readVideo(file: File): Promise<VideoReading> {
+    const body = new FormData();
+    body.append("file", file);
+    const response = await this.hass().fetchWithAuth("/api/lightstage/camera", {
+      method: "POST",
+      body,
+    });
+    if (response.ok) return (await response.json()) as VideoReading;
+    let message = `The video was not read (${response.status}).`;
+    if (response.status === 413) message = "That video is too big. Film only the pattern.";
+    try {
+      message = ((await response.json()) as { message?: string }).message ?? message;
+    } catch {
+      // Not every refusal comes with words.
+    }
+    throw { code: "refused", message };
+  }
+
   async removePlan(floor: string): Promise<void> {
     await this.hass().fetchWithAuth(`/api/lightstage/plan/${floor}`, { method: "DELETE" });
   }
@@ -90,4 +109,12 @@ export function reason(error: unknown): string {
   const known = error as Partial<ApiError> | undefined;
   if (known && typeof known.message === "string") return known.message;
   return String(error);
+}
+
+/** What the hub read from a video of the pattern. */
+export interface VideoReading {
+  seen: { entity: string; x: number; y: number; size: number; sure: number; name: string }[];
+  missing: string[];
+  notes: string[];
+  picture: string | null;
 }

@@ -18,7 +18,7 @@ import {
 } from "./plan";
 import type { Look } from "./plan";
 import "./plan-view";
-import { matched, nextSpot, picked, type Picks, type Shown } from "./match";
+import { matched, nextSpot, numbered, picked, type Dot, type Picks, type Shown } from "./match";
 import type { Picture, PlanView } from "./plan-view";
 import type { Fixture, Hass, Home, LayoutDoc, Preview, Spot, Unplaced } from "./types";
 
@@ -53,6 +53,23 @@ interface Matching {
   /** The bulb that has just blinked, waiting for a tap on the plan. */
   blinked: string | null;
   silent: string[];
+  /** From a video: a still of the lights, and each found bulb's dot on it. */
+  picture?: string | null;
+  dots?: Dot[];
+}
+
+/** Filming a fixture's bulbs running the pattern. */
+interface Filming {
+  fixture: string;
+  stage: "ready" | "playing" | "reading";
+  startsIn?: number;
+  seconds?: number;
+}
+
+interface PatternPlayed {
+  lights: string[];
+  starts_in: number;
+  seconds: number;
 }
 
 type Naming =
@@ -104,6 +121,7 @@ export class LightstagePanel extends LitElement {
   /** The corner tapped, of which room. */
   @state() private corner: { room: string; index: number } | null = null;
   @state() private matching: Matching | null = null;
+  @state() private filming: Filming | null = null;
   @state() private pictureCard = false;
   @state() private movePicture = false;
   /** Floors named here that have no room yet, so are not in the layout. */
@@ -628,6 +646,7 @@ export class LightstagePanel extends LitElement {
     this.pictureCard = false;
     this.movePicture = false;
     if (this.matching) void this.cancelMatch();
+    if (this.filming) void this.cancelFilming();
     if (this.editing_layout) void this.loadUnplaced();
   }
 
@@ -872,8 +891,128 @@ export class LightstagePanel extends LitElement {
       : null;
   }
 
+  // ---- Matching by filming the lights ------------------------------------------
+
+  private async playPattern(fixture: string): Promise<void> {
+    this.busy = true;
+    try {
+      const played = await this.api.run<PatternPlayed>("camera_pattern", { fixture, delay: 10 });
+      this.selected = null;
+      this.adding = null;
+      this.filming = {
+        fixture,
+        stage: "playing",
+        startsIn: played.starts_in,
+        seconds: played.seconds,
+      };
+    } catch (error) {
+      this.say(reason(error), true);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private onVideoChosen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    const filming = this.filming;
+    if (!file || !filming) return;
+    this.filming = { ...filming, stage: "reading" };
+    void this.api.readVideo(file).then(
+      (reading) => {
+        const dots = numbered(reading.seen);
+        const labels = this.fixtureSpots(filming.fixture).map((spot) => spot.label);
+        this.filming = null;
+        this.matching = {
+          fixture: filming.fixture,
+          colours: dots,
+          picks: {},
+          current: nextSpot(labels, {}, null),
+          later: [],
+          // What the video did not show can still be found by blinking.
+          whiteOnly: reading.missing,
+          blinked: null,
+          silent: [],
+          picture: reading.picture,
+          dots,
+        };
+        for (const note of reading.notes) this.say(note);
+      },
+      (error) => {
+        this.filming = { ...filming, stage: "playing" };
+        this.say(reason(error), true);
+      },
+    );
+  }
+
+  private async cancelFilming(): Promise<void> {
+    const playing = this.filming?.stage === "playing" && this.home?.status.playing;
+    this.filming = null;
+    if (!playing) return;
+    try {
+      await this.api.run("stop");
+    } catch (error) {
+      this.say(reason(error), true);
+    }
+  }
+
+  private filmCard() {
+    const filming = this.filming!;
+    const count = this.fixtureSpots(filming.fixture).length;
+    return html`<div class="card editcard">
+      <div class="row">
+        <h2>Film the lights: ${filming.fixture}</h2>
+        <button class="icon" aria-label="Cancel" @click=${this.cancelFilming}>×</button>
+      </div>
+      ${filming.stage === "ready"
+        ? html`<p class="hint">
+              The ${count > 1 ? "bulbs" : "bulb"} of this fixture will all flash together, then
+              each go on and off in its own pattern, then go back as they were. A video of that
+              tells them apart.
+            </p>
+            <p class="hint">
+              Stand where the camera sees every bulb, and rest the phone on something. If your
+              camera can lock its exposure, lock it. Press Start, then film until the lights are
+              back as they were.
+            </p>
+            <div class="buttons">
+              <button
+                class="primary"
+                ?disabled=${this.busy}
+                @click=${() => this.playPattern(filming.fixture)}
+              >
+                Start the pattern
+              </button>
+            </div>`
+        : filming.stage === "playing"
+          ? html`<p>
+                The pattern starts ${filming.startsIn} seconds after you pressed Start and takes
+                ${filming.seconds} seconds. Film now, until the lights are back as they were.
+              </p>
+              <div class="buttons">
+                <label class="file">
+                  <span class="button primary">Film the lights</span>
+                  <input type="file" accept="video/*" capture="environment" @change=${this.onVideoChosen} />
+                </label>
+                <label class="file">
+                  <span class="button">Choose a video</span>
+                  <input type="file" accept="video/*" @change=${this.onVideoChosen} />
+                </label>
+                <button ?disabled=${this.busy} @click=${() => this.playPattern(filming.fixture)}>
+                  Play the pattern again
+                </button>
+              </div>
+              <p class="hint">
+                The video goes to your Home Assistant and nowhere else, and is deleted there as
+                soon as it has been read.
+              </p>`
+          : html`<p>Reading the video. This can take a minute.</p>`}
+    </div>`;
+  }
+
   private async cancelMatch(): Promise<void> {
-    const showing = !!this.matching?.colours.length;
+    const showing = !!this.matching?.colours.length && !this.matching?.dots;
     this.matching = null;
     if (!showing) return;
     try {
@@ -1211,7 +1350,9 @@ export class LightstagePanel extends LitElement {
                   ${this.matching
                     ? this.matching.blinked
                       ? html`Tap the light that blinked.`
-                      : this.matching.colours.length
+                      : this.matching.dots?.length
+                        ? html`Tap a light, then its number in the picture.`
+                        : this.matching.colours.length
                         ? html`Tap a light, then the colour it is showing.`
                         : html`Blink a bulb, then tap the light that blinked.`
                     : drawing?.kind === "room"
@@ -1343,12 +1484,36 @@ export class LightstagePanel extends LitElement {
         <h2>Which bulb is where: ${matching.fixture}</h2>
         <button class="icon" aria-label="Cancel" @click=${this.cancelMatch}>×</button>
       </div>
+      ${matching.dots
+        ? html`${matching.picture
+              ? html`<div class="still">
+                  <img src=${matching.picture} alt="The lights as the video saw them" />
+                  ${matching.dots.map(
+                    (dot) =>
+                      html`<span
+                        class="dot"
+                        style="left:${dot.x * 100}%;top:${dot.y * 100}%;background:${dot.fill}"
+                        >${dot.colour}</span
+                      >`,
+                  )}
+                </div>`
+              : nothing}
+            <p class="hint">
+              ${matching.dots.length
+                ? html`The video showed ${matching.dots.length}
+                  ${matching.dots.length > 1 ? "bulbs" : "bulb"}, numbered in the picture. For each
+                  light on the plan, tap the number it has in the picture.`
+                : html`The video showed none of the bulbs.`}
+            </p>`
+        : nothing}
       ${colours
-        ? html`<p class="hint">
-              Each bulb is showing a different colour. Look at the real lights. For each light on
-              the plan, tap the colour it is showing. The colours stay for three minutes.
-            </p>
-            ${this.home!.status.playing
+        ? html`${matching.dots
+              ? nothing
+              : html`<p class="hint">
+                  Each bulb is showing a different colour. Look at the real lights. For each light
+                  on the plan, tap the colour it is showing. The colours stay for three minutes.
+                </p>`}
+            ${this.home!.status.playing || matching.dots
               ? nothing
               : html`<p class="hint">
                   The colours have gone and the lights are back as they were.
@@ -1365,7 +1530,7 @@ export class LightstagePanel extends LitElement {
                   </button>
                 </p>`}
             ${matching.current
-              ? html`<p><b>${matching.current}</b> is showing:</p>`
+              ? html`<p><b>${matching.current}</b> is ${matching.dots ? "number" : "showing"}:</p>`
               : html`<p>Tap a light on the plan.</p>`}
             <div class="chips">
               ${matching.colours.map(
@@ -1402,14 +1567,15 @@ export class LightstagePanel extends LitElement {
                 Save
               </button>
               <button class="plain" ?disabled=${this.busy} @click=${this.cancelMatch}>
-                Cancel and put the lights back
+                ${matching.dots ? "Cancel" : "Cancel and put the lights back"}
               </button>
             </div>`
         : nothing}
       ${matching.whiteOnly.length
         ? html`<p class="hint">
-              ${colours ? "After saving, these" : "These"} cannot show colour, so they are found
-              one at a time: blink one, then tap the light that blinked.
+              ${colours ? "After saving, these" : "These"}
+              ${matching.dots ? "were not seen in the video" : "cannot show colour"}, so they are
+              found one at a time: blink one, then tap the light that blinked.
             </p>
             ${matching.whiteOnly.map(
               (entity) =>
@@ -1430,6 +1596,7 @@ export class LightstagePanel extends LitElement {
   }
 
   private editCard() {
+    if (this.filming) return this.filmCard();
     if (this.matching) return this.matchCard();
     if (this.naming) return this.namingCard();
     if (this.selectedRoom) return this.roomForm();
@@ -1747,6 +1914,18 @@ export class LightstagePanel extends LitElement {
           <button type="button" ?disabled=${this.busy} @click=${() => this.showColours(spot.fixture)}>
             ${count > 1 ? "Find its bulbs by colour" : "Find its bulb by colour"}
           </button>
+          ${count > 1
+            ? html`<button
+                type="button"
+                ?disabled=${this.busy}
+                @click=${() => {
+                  this.selected = null;
+                  this.filming = { fixture: spot.fixture, stage: "ready" };
+                }}
+              >
+                Find its bulbs with a camera
+              </button>`
+            : nothing}
           <button
             type="button"
             ?disabled=${this.busy}
@@ -2132,6 +2311,27 @@ export class LightstagePanel extends LitElement {
     button.pressed {
       border-color: var(--primary-color, #03a9f4);
       box-shadow: inset 0 0 0 1px var(--primary-color, #03a9f4);
+    }
+    .still {
+      position: relative;
+      margin: 8px 0;
+      line-height: 0;
+    }
+    .still img {
+      width: 100%;
+      border-radius: 8px;
+    }
+    .dot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      min-width: 22px;
+      height: 22px;
+      border-radius: 11px;
+      border: 2px solid #000;
+      box-sizing: border-box;
+      color: #000;
+      font: 700 12px/18px sans-serif;
+      text-align: center;
     }
     label.file {
       display: inline-flex;
