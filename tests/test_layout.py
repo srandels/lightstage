@@ -214,3 +214,55 @@ def test_guess_role():
     assert lay.guess_role("chandelier") == "decorative"
     assert lay.guess_role("corner", mount="table") == "ambient"
     assert lay.guess_role("ceiling") == "general"
+
+
+# ---- Rooms that are not rectangles -------------------------------------------
+
+# A U, open at the top: two arms with nothing between them.
+_U = [[0, 0], [2, 0], [2, 3], [6, 3], [6, 0], [8, 0], [8, 5], [0, 5]]
+
+
+def test_the_example_hall_is_not_a_rectangle():
+    """The example house keeps a room that is not a rectangle in every test."""
+    hall = lay.Layout(EXAMPLE_LAYOUT).rooms["hall"]["outline"]
+    assert len(hall) == 6 and not lay.is_rectangle(hall)
+    assert lay.floor_area(hall) == pytest.approx(8.6 * 1.4 + 1.4 * 1.5)
+    assert lay.is_rectangle(lay.Layout(EXAMPLE_LAYOUT).rooms["kitchen"]["outline"])
+    # Four corners are not always a rectangle.
+    assert not lay.is_rectangle([[0, 0], [4, 0], [5, 3], [0, 3]])
+
+
+def test_inside_follows_the_real_outline():
+    hall = lay.Layout(EXAMPLE_LAYOUT).rooms["hall"]["outline"]
+    assert lay._inside([0.3, 4.8], hall)  # by the front door
+    assert lay._inside([8.0, 6.5], hall)  # down the leg of the L
+    # Inside the rectangle around the hall, but not in the hall.
+    assert not lay._inside([3.0, 6.5], hall)
+
+
+def test_a_rooms_name_is_written_inside_it():
+    x, y = lay.name_point(_U)
+    # The middle of the corners, x = 4, is in the gap of the U.
+    assert not lay._inside([4, 0.3], _U)
+    assert lay._inside([x, y], _U) and y == pytest.approx(0.3)
+    # A plain room: the middle of its top wall, a little down.
+    assert lay.name_point([[0, 0], [4, 0], [4, 3], [0, 3]]) == pytest.approx((2, 0.3))
+    # A triangle with a slanted wall, and a room shorter than the drop.
+    x, y = lay.name_point([[0, 0], [4, 0], [2, 4]], 1.0)
+    assert lay._inside([x, y], [[0, 0], [4, 0], [2, 4]])
+    assert lay.name_point([[0, 0], [4, 0], [4, 0.2], [0, 0.2]])[1] == pytest.approx(0.1)
+
+
+def test_describe_room_says_when_a_room_is_not_a_rectangle():
+    layout = lay.Layout(EXAMPLE_LAYOUT)
+    hall = layout.describe_room("hall")
+    assert "Spans x 0 to 8.6 m, y 4.1 to 7 m." in hall
+    assert "Not a rectangle: 14.1 m² inside corners (0, 4.1), (8.6, 4.1)" in hall
+    assert "Not a rectangle" not in layout.describe_room("kitchen")
+
+
+def test_a_room_can_become_any_shape():
+    doc = lay.set_room(example(), "kitchen", outline=_U)
+    assert lay.Layout(doc).rooms["kitchen"]["outline"] == _U
+    with pytest.raises(lay.LayoutError, match="three or more"):
+        lay.set_room(example(), "kitchen", outline=[[0, 0], [1, 1]])

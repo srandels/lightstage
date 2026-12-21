@@ -5,7 +5,17 @@ import { LitElement, css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import { Api, reason } from "./api";
 import { keyed } from "lit/directives/keyed.js";
-import { idFrom, liveLook, rescaled, roomAt, shifted, snapCorner, tidy } from "./plan";
+import {
+  idFrom,
+  liveLook,
+  rescaled,
+  roomAt,
+  shifted,
+  snapCorner,
+  tidy,
+  withCorner,
+  withoutCorner,
+} from "./plan";
 import type { Look } from "./plan";
 import "./plan-view";
 import { matched, nextSpot, picked, type Picks, type Shown } from "./match";
@@ -91,6 +101,8 @@ export class LightstagePanel extends LitElement {
   /** Points being tapped in: a room's corners, or two ends of a known length. */
   @state() private drawing: { kind: "room" | "scale"; points: number[][] } | null = null;
   @state() private selectedRoom: string | null = null;
+  /** The corner tapped, of which room. */
+  @state() private corner: { room: string; index: number } | null = null;
   @state() private matching: Matching | null = null;
   @state() private pictureCard = false;
   @state() private movePicture = false;
@@ -553,6 +565,20 @@ export class LightstagePanel extends LitElement {
       await this.api.run("set_room", { room: roomId, ...data, ...(clear.length ? { clear } : {}) });
     });
     if (done) this.say("Saved.");
+  }
+
+  /** Add a corner to the selected room, or take its tapped corner away. */
+  private reshape(index: number, add: boolean): void {
+    const room = this.home!.layout.floors
+      .flatMap((floor) => floor.rooms ?? [])
+      .find((r) => r.id === this.selectedRoom);
+    if (!room?.outline) return;
+    const outline = add ? withCorner(room.outline, index) : withoutCorner(room.outline, index);
+    void this.change(async () => {
+      await this.api.run("set_room", { room: room.id, outline });
+    }).then((done) => {
+      if (done) this.corner = add ? { room: room.id, index: index + 1 } : null;
+    });
   }
 
   private removeRoom(id: string): void {
@@ -1126,6 +1152,15 @@ export class LightstagePanel extends LitElement {
                   .picture=${this.picture}
                   .movePicture=${this.movePicture}
                   .selectedRoom=${this.selectedRoom}
+                  .selectedCorner=${this.corner?.room === this.selectedRoom
+                    ? this.corner!.index
+                    : null}
+                  @wall-tapped=${(event: CustomEvent) => this.reshape(event.detail.index, true)}
+                  @corner-selected=${(event: CustomEvent) => {
+                    if (this.selectedRoom) {
+                      this.corner = { room: this.selectedRoom, index: event.detail.index };
+                    }
+                  }}
                   .sketch=${drawing?.points ?? []}
                   .pointing=${!!drawing && !this.naming}
                   @plan-tapped=${this.onPointTapped}
@@ -1520,7 +1555,17 @@ export class LightstagePanel extends LitElement {
             ×
           </button>
         </div>
-        <p class="hint">Drag a corner on the plan to reshape it. <code>${room.id}</code></p>
+        <p class="hint">
+          A room can be any shape. Drag a corner to move it, tap the plus on a wall to add a
+          corner there, or tap a corner to take it away. <code>${room.id}</code>
+        </p>
+        ${this.corner?.room === id && (room.outline?.length ?? 0) > 3
+          ? html`<div class="buttons">
+              <button type="button" ?disabled=${this.busy} @click=${() => this.reshape(this.corner!.index, false)}>
+                Remove this corner
+              </button>
+            </div>`
+          : nothing}
         <div class="pair">
           <label>Name <input name="name" value=${room.name ?? ""} placeholder=${room.id} autocomplete="off" /></label>
           <label>

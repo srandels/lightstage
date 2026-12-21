@@ -295,9 +295,14 @@ and works the same at a desk.
   unchanged, and scenes and agents never need the picture.
 - **Rooms are drawn corner by corner.** A tap near an existing corner lands
   on it, so rooms share walls exactly, and a wall that is nearly level or
-  nearly upright is made so. A floor exists once it has a room. Corners of a
-  drawn room can be dragged; adding or removing a corner means drawing the
-  room again.
+  nearly upright is made so. A floor exists once it has a room. Rooms are
+  any shape: an L, a bay, a slanted wall. Corners of a drawn room can be
+  dragged, a corner can be added in the middle of any wall, and a corner can
+  be taken away. Nothing in Lightstage assumes a rectangle: a room's name is
+  written inside its shape, a point is in a room by its real outline, and
+  `describe_room` gives the corners and floor area of a room that is not a
+  rectangle. The example house's hall is an L so that the tests keep this
+  true.
 - **Bulbs are matched by looking.** For a fixture, each bulb shows a
   different colour at once. The person looks at the real lights and, for
   each light on the plan, taps the colour it is showing. Nothing is saved

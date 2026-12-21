@@ -156,6 +156,46 @@ export function centre(outline: number[][]): { x: number; y: number } {
   };
 }
 
+/**
+ * Where to write a room's name: inside it, near its top wall. The middle of
+ * the corners can be outside a room that is not a rectangle, so this looks
+ * along a level line `drop` metres below the top wall and takes the middle
+ * of the widest stretch of floor on it.
+ */
+export function namePoint(outline: number[][], drop: number): { x: number; y: number } {
+  const ys = outline.map((p) => p[1]);
+  const top = Math.min(...ys);
+  const y = top + Math.min(drop, (Math.max(...ys) - top) / 2);
+  const crossings: number[] = [];
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [xi, yi] = outline[i];
+    const [xj, yj] = outline[j];
+    if (yi > y !== yj > y) crossings.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
+  }
+  crossings.sort((a, b) => a - b);
+  let best: [number, number] | undefined;
+  for (let i = 0; i + 1 < crossings.length; i += 2) {
+    if (!best || crossings[i + 1] - crossings[i] > best[1] - best[0]) {
+      best = [crossings[i], crossings[i + 1]];
+    }
+  }
+  return { x: best ? (best[0] + best[1]) / 2 : centre(outline).x, y };
+}
+
+/** An outline with a new corner in the middle of the wall after corner `index`. */
+export function withCorner(outline: number[][], index: number): number[][] {
+  const from = outline[index];
+  const to = outline[(index + 1) % outline.length];
+  const corner = [tidy((from[0] + to[0]) / 2), tidy((from[1] + to[1]) / 2)];
+  return [...outline.slice(0, index + 1), corner, ...outline.slice(index + 1)];
+}
+
+/** An outline without corner `index`. A room keeps at least three corners. */
+export function withoutCorner(outline: number[][], index: number): number[][] {
+  if (outline.length <= 3) return outline;
+  return outline.filter((_, i) => i !== index);
+}
+
 // ---- Editing ----------------------------------------------------------------
 
 /** Positions are kept to the centimetre. */

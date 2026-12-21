@@ -7,12 +7,15 @@ import {
   inkOn,
   inside,
   liveLook,
+  namePoint,
   pan,
   rescaled,
   roomAt,
   shifted,
   shortLabel,
   snapCorner,
+  withCorner,
+  withoutCorner,
   toFloor,
   zoomAt,
 } from "../src/plan";
@@ -192,5 +195,50 @@ describe("the scale of a plan image", () => {
     const b = floorBounds(floor, [], [[-3, -2], [9, 7]]);
     close(b.x, -3.7);
     close(b.y + b.h, 7.7);
+  });
+});
+
+describe("rooms that are not rectangles", () => {
+  // An L: a wide top, and a leg going down on the right.
+  const ell = [[0, 0], [8, 0], [8, 6], [6, 6], [6, 2], [0, 2]];
+  // A U, open at the top: two arms with nothing between them.
+  const you = [[0, 0], [2, 0], [2, 3], [6, 3], [6, 0], [8, 0], [8, 5], [0, 5]];
+
+  it("knows what is inside an L", () => {
+    assert.equal(inside(7, 5, ell), true);
+    assert.equal(inside(3, 1, ell), true);
+    // Inside the rectangle around it, but not in the room.
+    assert.equal(inside(3, 4, ell), false);
+  });
+  it("writes the name inside the room", () => {
+    const at = namePoint(you, 0.3);
+    // The middle of the corners, x = 4, is in the gap of the U.
+    assert.equal(inside(4, 0.3, you), false);
+    assert.equal(inside(at.x, at.y, you), true);
+    close(at.y, 0.3);
+    const wide = namePoint(ell, 0.3);
+    close(wide.x, 4);
+  });
+  it("keeps the name in a room shorter than the drop", () => {
+    const at = namePoint([[0, 0], [4, 0], [4, 0.2], [0, 0.2]], 0.3);
+    close(at.y, 0.1);
+    close(at.x, 2);
+  });
+  it("copes with a slanted wall", () => {
+    const at = namePoint([[0, 0], [4, 0], [2, 4]], 1);
+    close(at.x, 2);
+    assert.equal(inside(at.x, at.y, [[0, 0], [4, 0], [2, 4]]), true);
+  });
+  it("adds a corner in the middle of a wall", () => {
+    const square = [[0, 0], [4, 0], [4, 3], [0, 3]];
+    assert.deepEqual(withCorner(square, 1), [[0, 0], [4, 0], [4, 1.5], [4, 3], [0, 3]]);
+    // The last wall runs back to the first corner.
+    assert.deepEqual(withCorner(square, 3), [[0, 0], [4, 0], [4, 3], [0, 3], [0, 1.5]]);
+    assert.equal(square.length, 4);
+  });
+  it("takes a corner away, but never the third", () => {
+    assert.deepEqual(withoutCorner(ell, 3), [[0, 0], [8, 0], [8, 6], [6, 2], [0, 2]]);
+    const triangle = [[0, 0], [4, 0], [2, 4]];
+    assert.deepEqual(withoutCorner(triangle, 0), triangle);
   });
 });

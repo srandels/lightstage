@@ -21,7 +21,7 @@ to bottom on the drawing; z is height above that floor.
 
 | Thing | Fields |
 |---|---|
-| Room | `id`, `outline` (three or more `[x, y]` corners), `height` (ceiling), `area` (the Home Assistant area), `name` |
+| Room | `id`, `outline` (three or more `[x, y]` corners in order around the room, which can be any shape), `height` (ceiling), `area` (the Home Assistant area), `name` |
 | Anchor | `id`, `at` (`[x, y]` or `[x, y, z]`), `room`, `estimated`, `name` |
 | Fixture | `id`, `room`, `shape` (`ring`, `row`, `grid`, `single`, `path`), `lights`, `group`, `switch`, and `role`, `mount`, `beam`, `quirks` as defaults for its lights, `name` |
 | Light | `entity` (or `null`), `at`, `label`, `role`, `mount`, `beam`, `aim`, `estimated`, `quirks` |
