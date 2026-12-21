@@ -32,17 +32,16 @@ layers:
 
 ## Status
 
-**Stage 1 of 4 is built: the core. Stage 2, the panel, is under way.** There
-is no release yet. The panel shows the plan and the scenes, can check, preview,
+**Stages 1 and 2 of 4 are built: the core and the panel.** There is no
+release yet. The panel shows the plan and the scenes, can check, preview,
 play and save scenes, and can build a layout: draw rooms over a floor plan
-picture, and add, move, describe and remove lights and anchors. Matching
-bulbs to spots by colour still goes through Home Assistant's actions or an
-AI agent.
+picture, add, move, describe and remove lights and anchors, and find out
+which bulb is where by showing each in a different colour.
 
 | | |
 |---|---|
-| Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a made-up example house with simulated lights |
-| Not built yet | The rest of the panel: matching bulbs to spots by colour. Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
+| Built | The layout and scene formats, the scene compiler and checker, the player for any Home Assistant light, 25 actions, the same as an AI tool set, saved scenes as scene entities, a panel in Home Assistant's sidebar, a made-up example house with simulated lights |
+| Not built yet | Importers for 3D scans, existing floor plans and vendor layouts. Faster back-ends (Hue entertainment, WLED, ESPHome). Patterns along a strip: a strip is one light for now |
 | Tried on | Simulated lights only, in tests and in a local Home Assistant 2026.12. The player's manners come from a private predecessor that ran on real Zigbee bulbs, but this code has not yet driven real ones. Treat it as early |
 
 The plan is in [`docs/design.md`](docs/design.md).
@@ -100,7 +99,9 @@ The same things, and everything the panel cannot do yet, are actions:
 
 For a real home, leave the example house off. In the panel, start a floor,
 add a floor plan picture if you have one and say how long one thing on it
-is, draw the rooms, and add the lights. Or build the layout with the actions
+is, draw the rooms, and add the lights. Then tap a light and choose Find its
+bulbs: each bulb shows a different colour, and you tap the colour each light
+on the plan is showing. Or build the layout with the actions
 (`set_room`, `set_fixture`, `identify`, `match_bulbs` and the rest), or hand
 the job to an agent. The layout format is in
 [`docs/layout.md`](docs/layout.md).

@@ -26,7 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from . import layout as lay
 from .capabilities import read_caps
 from .compiler import Compiled, Options, Paint, compile_scene, select
-from .drawing import draw_layout
+from .drawing import draw_layout, paint_fill
 from .layout import BEAMS, MOUNTS, ROLES, SHAPES, LayoutError
 from .palette import IDENTIFY_COLOURS
 from .reference import LAYOUT_FORMAT, SCENE_FORMAT
@@ -382,7 +382,12 @@ async def _identify(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
     silent = await rt.player.async_show("identifying bulbs", paints, seconds)
     return {
         "colours": [
-            {"colour": paint.name, "entity": entity} for entity, paint in paints.items()
+            {
+                "colour": paint.name,
+                "entity": entity,
+                "fill": paint_fill({"brightness": paint.brightness, "hs": paint.hs}),
+            }
+            for entity, paint in paints.items()
         ],
         "did_not_answer": silent,
         "white_only": white_only,

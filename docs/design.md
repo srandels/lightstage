@@ -1,6 +1,6 @@
 # Lightstage design
 
-Status: stage 1 (the core) is built and stage 2 (the panel) is under way;
+Status: stages 1 (the core) and 2 (the panel) are built, without a release;
 stages 3 and 4 are a plan. Comments in
 issues are welcome.
 
@@ -298,6 +298,14 @@ and works the same at a desk.
   nearly upright is made so. A floor exists once it has a room. Corners of a
   drawn room can be dragged; adding or removing a corner means drawing the
   room again.
+- **Bulbs are matched by looking.** For a fixture, each bulb shows a
+  different colour at once. The person looks at the real lights and, for
+  each light on the plan, taps the colour it is showing. Nothing is saved
+  until they say so; saving or cancelling puts the lights back, and so does
+  three minutes. More bulbs than colours take turns. A bulb that cannot show
+  colour blinks on its own, and the person taps the light that blinked. The
+  panel asks; `identify` and `match_bulbs` do the work, as they do for an
+  agent.
 - **Scenes are written as text** in the panel, with the check and the
   preview updating as you type. A scene editor with controls is not planned
   for this stage: the format is small, and an agent writes it well.

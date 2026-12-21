@@ -219,6 +219,9 @@ async def test_identify_by_colour_then_match(hass, act, rt, sim):
         "cyan",
     ]
     assert shown["colours"][2]["entity"] == "light.example_chandelier_3"
+    # A colour to draw each one with, for the panel.
+    assert shown["colours"][0]["fill"] == "#ff0000"
+    assert shown["colours"][2]["fill"] == "#0000ff"
     assert shown["white_only"] == [] and shown["did_not_answer"] == []
     assert hass.states.get("light.example_chandelier_3").attributes["hs_color"] == (
         240.0,
