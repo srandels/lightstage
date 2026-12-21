@@ -393,6 +393,65 @@ async def _import_positions(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]
     }
 
 
+async def _camera_pattern(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    from .camera import CameraError, make_pattern
+
+    layout = rt.home.layout
+    entities: list[str] = list(data.get("entities") or [])
+    for key, known in (("fixture", layout.fixtures), ("room", layout.rooms)):
+        wanted = data.get(key)
+        if entities or not wanted:
+            continue
+        if wanted not in known:
+            raise LightstageError(f"no {key} called `{wanted}` in the layout")
+        room = wanted if key == "room" else known[wanted].get("room")
+        entities = [
+            s.entity for s in layout.spots if getattr(s, key) == wanted and s.entity
+        ]
+        # Bulbs nobody has placed yet, in the same Home Assistant area.
+        area = (layout.rooms.get(room or "") or {}).get("area")
+        if area:
+            unplaced = (await _unplaced_lights(rt, {}))["lights"]
+            entities += [
+                u["entity"] for u in unplaced if u["area"] == area and not u["is_group"]
+            ]
+    if not entities:
+        raise LightstageError(
+            "say which `entities` to run the pattern on, or a `fixture` or `room` "
+            "that has lights"
+        )
+    entities = list(dict.fromkeys(entities))
+    for entity in entities:
+        if rt.hass.states.get(entity) is None:
+            raise LightstageError(f"Home Assistant has no light `{entity}`")
+    # A step must leave time to send every command twice over, and to settle.
+    least = 2 * len(entities) / rt.player.commands_per_second + 1.0
+    step = max(float(data.get("step_seconds") or 2.0), least)
+    try:
+        pattern = make_pattern(entities, round(step * 2 + 0.499) / 2)
+    except CameraError as error:
+        raise LightstageError(str(error)) from error
+    delay = float(data.get("delay", 8.0))
+    steps = [pattern.on_at(index) for index in range(pattern.steps)]
+    await rt.player.async_pattern(
+        "a pattern for the camera", steps, pattern.step_seconds, delay
+    )
+    rt.player.last_pattern = pattern
+    return {
+        "lights": entities,
+        "starts_in": delay,
+        "steps": pattern.steps,
+        "step_seconds": pattern.step_seconds,
+        "seconds": pattern.seconds,
+        "ask": (
+            "Film the lights now, without moving the phone, for "
+            f"{delay + pattern.seconds + 2:.0f} seconds: until they have all "
+            "come back as they were. Then give "
+            "the video to the panel."
+        ),
+    }
+
+
 async def _match_bulbs(rt: Runtime, data: dict[str, Any]) -> dict[str, Any]:
     rt.home.set_layout(
         lay.match_bulbs(rt.home.layout_doc, data["fixture"], data["entities"])
@@ -975,6 +1034,42 @@ OPERATIONS: tuple[Operation, ...] = (
             ),
         ),
         icon="mdi:import",
+    ),
+    Operation(
+        "camera_pattern",
+        "Play the pattern for a camera",
+        "Step some lights through a coded pattern of on and off, to be filmed "
+        "on a phone: every light flashes together, then each follows its own "
+        "code, then all are put back as they were. The video, given to the "
+        "panel, says which bulb is where in the picture. Changes lights, and "
+        "takes about half a minute.",
+        _camera_pattern,
+        (
+            Field(
+                "entities",
+                "The lights to tell apart.",
+                [_ENTITY],
+                selector={"entity": {"domain": "light", "multiple": True}},
+            ),
+            Field("fixture", "Or a fixture: its bulbs.", _ID, example="chandelier"),
+            Field("room", "Or a room: every light in it.", _ID, example="living"),
+            Field(
+                "delay",
+                "Seconds to wait before the pattern starts, to begin filming "
+                "(default 8).",
+                vol.All(vol.Coerce(float), vol.Range(min=0, max=60)),
+                selector={"number": {"min": 0, "max": 60, "unit_of_measurement": "s"}},
+            ),
+            Field(
+                "step_seconds",
+                "How long each step is held (default 2, and longer when there "
+                "are many lights).",
+                vol.All(vol.Coerce(float), vol.Range(min=0.5, max=10)),
+                selector={"number": {"min": 0.5, "max": 10, "step": 0.5}},
+            ),
+        ),
+        lights=True,
+        icon="mdi:cellphone-screenshot",
     ),
     Operation(
         "match_bulbs",

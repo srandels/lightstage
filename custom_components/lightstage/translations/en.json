@@ -328,6 +328,32 @@
         }
       }
     },
+    "camera_pattern": {
+      "name": "Play the pattern for a camera",
+      "description": "Step some lights through a coded pattern of on and off, to be filmed on a phone: every light flashes together, then each follows its own code, then all are put back as they were. The video, given to the panel, says which bulb is where in the picture. Changes lights, and takes about half a minute.",
+      "fields": {
+        "entities": {
+          "name": "Entities",
+          "description": "The lights to tell apart."
+        },
+        "fixture": {
+          "name": "Fixture",
+          "description": "Or a fixture: its bulbs."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Or a room: every light in it."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Seconds to wait before the pattern starts, to begin filming (default 8)."
+        },
+        "step_seconds": {
+          "name": "Step seconds",
+          "description": "How long each step is held (default 2, and longer when there are many lights)."
+        }
+      }
+    },
     "match_bulbs": {
       "name": "Match bulbs to a fixture's spots",
       "description": "Say which bulb is at each spot of a fixture, in the fixture's physical order, as a person read them off. Ends an identification and puts those lights back as they were.",

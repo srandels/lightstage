@@ -370,8 +370,9 @@ layout of a real home was made this way, and the skill teaches it.
 ### Camera identification
 
 Being built in stage 4. The pattern and the decoder exist
-(`custom_components/lightstage/camera.py`); playing the pattern, taking a
-video and the page for it do not yet. The plan comes from a desk
+(`custom_components/lightstage/camera.py`), the `camera_pattern` action
+plays the pattern, and the hub reads a video sent to
+`/api/lightstage/camera`. The page in the panel does not exist yet. The plan comes from a desk
 investigation in December 2026. Nothing has been run on a phone or met a
 real video, and this section changes with what those find.
 
@@ -416,6 +417,17 @@ needs no camera.
 under the same budgets. The decoder is Python with numpy, which Home
 Assistant's default setup already brings, and its tests make their own
 videos, which show no real home.
+
+**Playing and reading.** `camera_pattern` takes lights, a fixture or a
+room, waits a few seconds so filming can start, and steps the lights on the
+ordinary player; stopping or a new scene ends it, and the lights go back as
+they were. Each step sends only what changes, and lasts long enough to send
+every command twice over at the home's command rate, so a slow network
+gets longer steps rather than a muddled pattern. The video is read with
+PyAV, which Home Assistant's `stream` part brings, against the last pattern
+played. The answer is where each light was seen, with a still of the lights
+all on to show them over. The video sits in a temporary file only while it
+is read and is deleted before the answer goes out.
 
 **The pattern.** Steps of equal length. First off, on, off for every light
 together: the flash. Then one step for each bit of a light's number, on

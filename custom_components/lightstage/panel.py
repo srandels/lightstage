@@ -13,6 +13,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
+from .camera_view import CameraVideoView
 from .const import PANEL_ELEMENT, PANEL_FILE, PANEL_URL_PATH, STATIC_URL
 from .plans import PlanImageView
 
@@ -29,6 +30,7 @@ async def async_serve_panel(hass: HomeAssistant) -> None:
         [StaticPathConfig(f"{STATIC_URL}/{PANEL_FILE}", str(_PANEL_PATH), False)]
     )
     hass.http.register_view(PlanImageView())
+    hass.http.register_view(CameraVideoView())
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:

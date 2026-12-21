@@ -13,3 +13,6 @@ habluetooth==7.2.1
 numpy
 Pillow
 PyYAML
+# Reads the videos for camera identification. Home Assistant's stream part
+# brings it on a real install; this is the version this Home Assistant pins.
+av==19.0.2
